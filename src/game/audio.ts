@@ -1,6 +1,6 @@
-// Радио и звуки. Встроенные станции синтезируются WebAudio (без файлов и авторских прав).
-// Свои треки: положите mp3/ogg/m4a/wav в src/assets/radio/ и пересоберите —
-// появится станция «Моё радио». Или загрузите файлы прямо в приложении радио.
+// Радио и звуки.
+// «Cozy FM» играет треки из src/assets/radio/ (пак Cozy Tunes), остальные станции
+// синтезируются WebAudio. Свои файлы можно загрузить прямо в приложении радио.
 
 const bundled = import.meta.glob("../assets/radio/*.{mp3,ogg,m4a,wav}", {
   eager: true,
@@ -39,26 +39,37 @@ export class GameAudio {
   private step = 0;
   private nextTime = 0;
   private player = typeof Audio !== "undefined" ? new Audio() : null;
-  private files: { name: string; url: string }[] = Object.entries(bundled).map(([path, url]) => ({
-    name: path.split("/").pop()!.replace(/\.\w+$/, ""),
-    url,
-  }));
+  private cozy = Object.entries(bundled)
+    .map(([path, url]) => ({ name: path.split("/").pop()!.replace(/\.\w+$/, ""), url }))
+    .sort(() => Math.random() - 0.5);
+  private mine: { name: string; url: string }[] = [];
   private track = 0;
 
   station = 0;
   playing = false;
   volume = 0.6;
   muted = false;
+  /** увеличивается при каждом действии пассажира/водителя с радио */
+  changes = 0;
 
-  get stations() {
-    const list: { name: string; freq: string }[] = SYNTH_STATIONS.map((s) => ({ name: s.name, freq: s.freq }));
-    if (this.files.length) list.push({ name: "Моё радио", freq: "MP3" });
+  private get list() {
+    const list: { name: string; freq: string; files?: { name: string; url: string }[]; synth?: Station }[] = [];
+    if (this.cozy.length) list.push({ name: "Cozy FM", freq: "92.4", files: this.cozy });
+    for (const s of SYNTH_STATIONS) list.push({ name: s.name, freq: s.freq, synth: s });
+    if (this.mine.length) list.push({ name: "Моё радио", freq: "MP3", files: this.mine });
     return list;
   }
 
+  get stations() {
+    return this.list;
+  }
+
+  get hasTracks() {
+    return !!this.list[this.station]?.files;
+  }
+
   get nowPlaying() {
-    if (this.station >= SYNTH_STATIONS.length) return this.files[this.track]?.name ?? "";
-    return "прямой эфир";
+    return this.list[this.station]?.files?.[this.track]?.name ?? "прямой эфир";
   }
 
   init() {
@@ -128,38 +139,49 @@ export class GameAudio {
 
   toggle() {
     this.playing = !this.playing;
+    this.changes++;
     this.apply();
   }
 
   tune(i: number) {
-    this.station = (i + this.stations.length) % this.stations.length;
+    const next = (i + this.stations.length) % this.stations.length;
+    if (next !== this.station) {
+      this.track = 0;
+      this.player?.removeAttribute("src");
+    }
+    this.station = next;
     this.playing = true;
     this.step = 0;
+    this.changes++;
     this.apply();
   }
 
   addFiles(list: FileList) {
-    const start = this.files.length;
-    for (const f of Array.from(list)) this.files.push({ name: f.name.replace(/\.\w+$/, ""), url: URL.createObjectURL(f) });
-    if (this.files.length > start) {
+    const start = this.mine.length;
+    for (const f of Array.from(list)) this.mine.push({ name: f.name.replace(/\.\w+$/, ""), url: URL.createObjectURL(f) });
+    if (this.mine.length > start) {
+      this.tune(this.stations.length - 1);
       this.track = start;
-      if (this.player) this.player.removeAttribute("src");
-      this.tune(SYNTH_STATIONS.length);
+      this.player?.removeAttribute("src");
+      this.apply();
     }
   }
 
   nextTrack() {
-    if (!this.files.length || !this.player) return;
-    this.track = (this.track + 1) % this.files.length;
+    const files = this.list[this.station]?.files;
+    if (!files || !this.player) return;
+    this.track = (this.track + 1) % files.length;
     this.player.removeAttribute("src");
     this.apply();
   }
 
   private apply() {
     if (!this.player) return;
-    if (this.playing && this.station >= SYNTH_STATIONS.length && this.files.length) {
-      if (!this.player.getAttribute("src")) this.player.src = this.files[this.track].url;
+    const files = this.list[this.station]?.files;
+    if (this.playing && files) {
+      if (!this.player.getAttribute("src")) this.player.src = files[this.track].url;
       this.player.volume = this.volume;
+      this.player.muted = this.muted;
       void this.player.play().catch(() => {});
     } else this.player.pause();
     if (this.ctx) this.nextTime = this.ctx.currentTime + 0.05;
@@ -212,7 +234,7 @@ export class GameAudio {
 
   private schedule() {
     const ctx = this.ctx;
-    const st = SYNTH_STATIONS[this.station];
+    const st = this.list[this.station]?.synth;
     if (!ctx || !this.playing || !st || ctx.state !== "running") return;
     const len = 60 / st.bpm / 4; // шестнадцатая
     if (this.nextTime < ctx.currentTime) this.nextTime = ctx.currentTime + 0.05;
@@ -268,7 +290,7 @@ export class GameAudio {
     this.rainGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
   }
 
-  play(kind: "order" | "horn" | "crash" | "cash" | "bad" | "door" | "thunder") {
+  play(kind: "order" | "horn" | "crash" | "cash" | "bad" | "door" | "thunder" | "train" | "msg") {
     const ctx = this.ctx;
     if (!ctx) return;
     const t = ctx.currentTime;
@@ -280,5 +302,7 @@ export class GameAudio {
     if (kind === "bad") this.tone(180, t, 0.22, "sawtooth", 0.1, s, 900);
     if (kind === "door") this.hit(t, 0.12, 0.5, 400, s, "lowpass");
     if (kind === "thunder") this.hit(t + 0.4, 2.2, 0.5, 220, s, "lowpass");
+    if (kind === "train") [311, 370].forEach((f) => this.tone(f, t, 1.1, "sawtooth", 0.05, s, 900, 0.08));
+    if (kind === "msg") this.tone(1175, t, 0.12, "sine", 0.1, s);
   }
 }

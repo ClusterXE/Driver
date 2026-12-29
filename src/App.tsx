@@ -1,10 +1,37 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import Chat from "./components/Chat";
 import Hud from "./components/Hud";
 import Phone from "./components/Phone";
-import { Game } from "./game/engine";
+import { Game, type ControlMode } from "./game/engine";
 
 const noop = () => () => {};
 const zero = () => 0;
+
+const KEYS = [
+  ["WASD / стрелки", "езда (в режиме «Повороты» — выбор направления)"],
+  ["Пробел · H", "ручник · сигнал"],
+  ["1 2 3", "ответы пассажиру"],
+  ["Q · Tab · Enter", "приложения · увеличить телефон · принять"],
+  ["T · C", "режим управления · масштаб"],
+  ["M · N", "радио · следующая станция"],
+];
+
+function ControlSwitch({ game }: { game: Game }) {
+  const items: { id: ControlMode; name: string; hint: string }[] = [
+    { id: "full", name: "Руль", hint: "Полное управление" },
+    { id: "turns", name: "Повороты", hint: "Машина едет сама" },
+  ];
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      {items.map((m) => (
+        <button key={m.id} onClick={() => game.setControl(m.id)} className={`rounded-xl px-3 py-2 text-left ring-1 transition ${game.control === m.id ? "bg-white/10 ring-amber-400" : "ring-white/10 hover:bg-white/5"}`}>
+          <div className="text-sm font-semibold">{m.name}</div>
+          <div className="text-[11px] text-slate-400">{m.hint}</div>
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export default function App() {
   const host = useRef<HTMLDivElement>(null);
@@ -12,6 +39,7 @@ export default function App() {
   const [error, setError] = useState("");
   const [touch] = useState(() => window.matchMedia("(pointer: coarse)").matches);
   const [confirmNew, setConfirmNew] = useState(false);
+  const [help, setHelp] = useState(false);
   useSyncExternalStore(game?.subscribe ?? noop, game?.getVersion ?? zero);
 
   useEffect(() => {
@@ -26,53 +54,74 @@ export default function App() {
     return () => g?.dispose();
   }, []);
 
-  return (
-    <div className="fixed inset-0 overflow-hidden bg-slate-900 font-sans">
-      <div ref={host} className="absolute inset-0" />
-      {error && <div className="absolute inset-0 flex items-center justify-center p-6 text-center text-white">{error}</div>}
+  const playing = game?.ready && game.mode !== "menu";
 
-      {game && game.mode !== "menu" && (
+  return (
+    <div className="fixed inset-0 select-none overflow-hidden bg-[#0b0d12] font-sans">
+      <div ref={host} className="absolute inset-0" />
+      {(error || game?.error) && <div className="absolute inset-0 z-40 flex items-center justify-center p-6 text-center text-white">{error || game?.error}</div>}
+
+      {playing && (
         <>
           <Phone game={game} />
           <Hud game={game} touch={touch} />
+          <Chat game={game} touch={touch} />
         </>
       )}
 
       {game?.mode === "paused" && (
-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm">
-          <div className="flex flex-col gap-3 rounded-2xl bg-slate-900 p-8 text-center text-white">
-            <h2 className="text-2xl font-black">Пауза</h2>
-            <button onClick={() => game.togglePause()} className="rounded-xl bg-amber-400 px-10 py-2 font-bold text-slate-900">Продолжить</button>
-            <button onClick={() => { game.audio.setMuted(!game.audio.muted); game.persist(); }} className="rounded-xl bg-slate-700 px-10 py-2">
-              {game.audio.muted ? "🔇 Звук выключен" : "🔊 Звук включён"}
-            </button>
+        <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#0b0d12]/70 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-sm space-y-3 rounded-2xl bg-[#10131a] p-6 text-white ring-1 ring-white/10">
+            <h2 className="text-lg font-semibold">Пауза</h2>
+            <ControlSwitch game={game} />
+            <dl className="space-y-1 text-[11px]">
+              {KEYS.map(([k, v]) => (
+                <div key={k} className="flex gap-3"><dt className="w-28 shrink-0 font-semibold text-slate-300">{k}</dt><dd className="text-slate-500">{v}</dd></div>
+              ))}
+            </dl>
+            <button onClick={() => game.togglePause()} className="w-full rounded-xl bg-amber-400 py-2.5 font-semibold text-[#14161b]">Продолжить</button>
+            <div className="grid grid-cols-2 gap-2 text-sm">
+              <button onClick={() => { game.audio.setMuted(!game.audio.muted); game.emit(); }} className="rounded-xl py-2 ring-1 ring-white/10 hover:bg-white/5">
+                Звук: {game.audio.muted ? "выкл" : "вкл"}
+              </button>
+              <button onClick={() => game.toMenu()} className="rounded-xl py-2 ring-1 ring-white/10 hover:bg-white/5">В меню</button>
+            </div>
           </div>
         </div>
       )}
 
-      {game?.mode === "menu" && (
-        <div className="absolute inset-0 z-30 flex overflow-y-auto bg-gradient-to-r from-slate-950/95 via-slate-950/70 to-transparent p-6 text-white">
-          <div className="my-auto max-w-md space-y-4 sm:pl-8">
-            <div className="inline-block rounded-md bg-amber-400 px-3 py-1 text-xs font-black tracking-widest text-slate-900">🚕 SIM · TYCOON</div>
-            <h1 className="text-5xl font-black leading-none sm:text-6xl">ТАКСИ<br /><span className="text-amber-400">МАГНАТ</span></h1>
-            <p className="text-slate-300">Берите заказы, везите пассажиров по навигатору, заслуживайте пять звёзд и чаевые, а потом постройте свой таксопарк.</p>
-            <ul className="space-y-1 text-sm text-slate-400">
-              <li>📱 Примите заказ в телефоне → езжайте в точку А → отвезите в точку Б</li>
-              <li>⭐ Без аварий, красного света, встречки и резких манёвров</li>
-              <li>🌧️ Ночь, час пик и непогода — дороже, но сложнее</li>
-              <li>⌨️ WASD / стрелки, пробел — ручник, H — сигнал</li>
-            </ul>
-            <div className="flex flex-wrap gap-3">
-              <button onClick={() => game.start(false)} className="rounded-xl bg-amber-400 px-7 py-3 font-black text-slate-900 hover:bg-amber-300">
-                {game.hasSave ? "Продолжить смену" : "Начать смену"}
-              </button>
-              {game.hasSave && (
-                <button onClick={() => (confirmNew ? game.start(true) : setConfirmNew(true))} className="rounded-xl border border-slate-600 px-5 py-3 hover:bg-slate-800">
-                  {confirmNew ? "Точно стереть прогресс?" : "Новая игра"}
+      {(!game || !game.ready || game.mode === "menu") && !error && (
+        <div className="absolute inset-0 z-30 flex overflow-y-auto bg-gradient-to-r from-[#0b0d12] via-[#0b0d12]/75 to-transparent text-white">
+          <div className="my-auto w-full max-w-md px-7 py-8 sm:pl-16">
+            <h1 className="text-7xl font-extralight tracking-tight sm:text-8xl">Driver<span className="text-amber-400">.</span></h1>
+            <div className="mb-10 mt-1 text-xs uppercase tracking-[.35em] text-slate-500">такси · город · своё дело</div>
+            {!game?.ready ? (
+              <div className="flex items-center gap-3 text-sm text-slate-400">
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/20 border-t-amber-400" /> Строим город…
+              </div>
+            ) : (
+              <div className="max-w-xs space-y-3">
+                <button onClick={() => game.start(false)} className="w-full rounded-xl bg-amber-400 py-3.5 font-semibold text-[#14161b] transition hover:bg-amber-300">
+                  {game.hasSave ? "Продолжить" : "Начать смену"}
                 </button>
-              )}
-            </div>
-            <p className="text-[11px] text-slate-500">3D-модели: KayKit City Builder Bits (Kay Lousberg, CC0)</p>
+                <ControlSwitch game={game} />
+                <div className="flex justify-between pt-2 text-xs text-slate-400">
+                  {game.hasSave ? (
+                    <button onClick={() => (confirmNew ? (setConfirmNew(false), game.start(true)) : setConfirmNew(true))} className="hover:text-white">
+                      {confirmNew ? "Точно стереть прогресс?" : "Новая игра"}
+                    </button>
+                  ) : <span />}
+                  <button onClick={() => setHelp(!help)} className="hover:text-white">Клавиши</button>
+                </div>
+                {help && (
+                  <dl className="space-y-1 pt-1 text-[11px]">
+                    {KEYS.map(([k, v]) => (
+                      <div key={k} className="flex gap-3"><dt className="w-28 shrink-0 font-semibold text-slate-300">{k}</dt><dd className="text-slate-500">{v}</dd></div>
+                    ))}
+                  </dl>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}

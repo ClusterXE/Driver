@@ -1,31 +1,37 @@
+// Городское движение: машины по полосам, светофоры, нерегулируемые перекрёстки, поезд, катера и утки.
 import * as THREE from "three";
-import { buildCar, type CarMesh } from "./assets";
-import { GRID, HALF, LANE, NODES, PERIOD, ROAD_HALF, ROAD_Y, TILE, hasLight, lightState, nodePos, type V2 } from "./city";
+import { buildCar, cityMaterial, type CarMesh } from "./assets";
+import type { Barrier } from "./city";
+import { EDGES, NODES, RAIL_X, RIVER, height, lightState, type V2 } from "./map";
+import { connector, endNode, lanePoints, legTangent, trimAt, startNode, type Leg } from "./nav";
 
-export function makePerson(color: number) {
-  const g = new THREE.Group();
-  const mat = (c: number) => new THREE.MeshLambertMaterial({ color: c });
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 0.7, 2, 8), mat(color));
-  body.position.y = 1.15;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.34, 10, 8), mat(0xf1c7a3));
-  head.position.y = 2.25;
-  const legs = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.6, 0.3), mat(0x2d3748));
-  legs.position.y = 0.3;
-  for (const m of [body, head, legs]) {
-    m.castShadow = true;
-    g.add(m);
+export class Path {
+  lens = [0];
+  d = 0;
+  pts: V2[];
+  constructor(pts: V2[]) {
+    this.pts = pts;
+    for (let k = 1; k < pts.length; k++) this.lens.push(this.lens[k - 1] + Math.hypot(pts[k].x - pts[k - 1].x, pts[k].z - pts[k - 1].z));
   }
-  return g;
+  get len() {
+    return this.lens[this.lens.length - 1];
+  }
+  at(d: number): { x: number; z: number; h: number } {
+    let k = 1;
+    while (k < this.lens.length - 1 && this.lens[k] < d) k++;
+    const a = this.pts[k - 1];
+    const b = this.pts[k] ?? a;
+    const t = Math.min(1, Math.max(0, (d - this.lens[k - 1]) / (this.lens[k] - this.lens[k - 1] || 1)));
+    return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, h: Math.atan2(b.x - a.x, b.z - a.z) };
+  }
 }
 
-interface Npc {
+export interface Npc {
   mesh: CarMesh;
-  from: [number, number];
-  to: [number, number];
-  pts: V2[];
-  lens: number[];
-  d: number;
-  turning: boolean;
+  leg: Leg;
+  path: Path;
+  connectorLen: number;
+  holds: number;
   speed: number;
   cruise: number;
   x: number;
@@ -37,36 +43,52 @@ interface Npc {
   fleet: boolean;
 }
 
-interface Ped {
-  mesh: THREE.Group;
-  x: number;
-  z: number;
-  horizontalRoad: boolean;
-  t: number; // позиция поперёк дороги -6..6
-  dir: number;
-  pause: number;
-  scare: number;
-}
-
-export interface Obstacle {
+interface Point {
   x: number;
   z: number;
 }
 
 export class Traffic {
   cars: Npc[] = [];
-  peds: Ped[] = [];
   private group = new THREE.Group();
-  private material: THREE.Material;
-  private glow: THREE.MeshBasicMaterial;
+  private material = cityMaterial();
+  private glow = new THREE.MeshBasicMaterial({ color: 0xfff2c0, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+  private locks = new Map<number, { car: Npc; t: number }>();
 
-  constructor(scene: THREE.Scene, material: THREE.Material) {
-    this.material = material;
-    this.glow = new THREE.MeshBasicMaterial({ color: 0xfff2c0, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
-    scene.add(this.group);
-    const models = ["car_sedan", "car_hatchback", "car_stationwagon", "car_sedan", "car_hatchback", "car_police"];
-    for (let k = 0; k < 18; k++) this.addCar(models[k % models.length], false);
-    this.spawnPeds();
+  // поезд
+  private train = new THREE.Group();
+  private trainZ = 0;
+  private trainDir = 1;
+  private trainWait = 22;
+  private readonly trainLen = 52;
+  trainActive = false;
+  private closed = new Set<number>();
+
+  private boats: { g: THREE.Group; x: number; z: number; v: number }[] = [];
+  private ducks: { g: THREE.Group; x: number; z: number; phase: number }[] = [];
+  private barriers: Barrier[];
+
+  constructor(scene: THREE.Scene, barriers: Barrier[]) {
+    this.barriers = barriers;
+    scene.add(this.group, this.train);
+    const models = ["car_sedan", "car_hatchback", "car_stationwagon", "compact", "car_sedan", "van", "car_hatchback", "car_police", "compact"];
+    for (let k = 0; k < 30; k++) this.addCar(models[k % models.length], false);
+    this.buildTrain();
+    this.buildWaterLife();
+  }
+
+  private lanePath(leg: Leg) {
+    const e = EDGES[leg.edge];
+    const s0 = Math.min(e.len / 2, trimAt(startNode(leg)));
+    return lanePoints(leg, s0, Math.max(s0, e.len - trimAt(endNode(leg))));
+  }
+
+  private nextLeg(leg: Leg): Leg {
+    const n = NODES[endNode(leg)];
+    let opts = n.edges.filter((i) => EDGES[i].kind === "street" && i !== leg.edge);
+    if (!opts.length) opts = [leg.edge];
+    const edge = opts[Math.floor(Math.random() * opts.length)];
+    return { edge, dir: EDGES[edge].a === n.id ? 1 : -1 };
   }
 
   private addCar(model: string, fleet: boolean) {
@@ -77,24 +99,24 @@ export class Traffic {
     beam.position.set(0, 0.08, 5);
     mesh.group.add(beam);
     this.group.add(mesh.group);
-    let i = 0;
-    let j = 0;
-    let ni = 0;
-    let nj = 0;
-    for (;;) {
-      i = Math.floor(Math.random() * NODES);
-      j = Math.floor(Math.random() * NODES);
-      [ni, nj] = this.neighbour(i, j, null);
-      // не спавним рядом с игроком
-      if (Math.abs(nodePos(i)) > 50 || Math.abs(nodePos(j)) > 50) break;
+    const streets = EDGES.filter((e) => e.kind === "street" && e.len > 20);
+    let edge = streets[0];
+    for (let k = 0; k < 40; k++) {
+      edge = streets[Math.floor(Math.random() * streets.length)];
+      const p = edge.pts[0];
+      // не у старта игрока и не друг на друге
+      if (Math.hypot(p.x + 30, p.z) > 45 && !this.cars.some((c) => c.leg.edge === edge.id)) break;
     }
+    const leg: Leg = { edge: edge.id, dir: Math.random() < 0.5 ? 1 : -1 };
     const car: Npc = {
-      mesh, from: [i, j], to: [ni, nj], pts: [], lens: [], d: 0, turning: false, speed: 0,
+      mesh, leg, path: new Path(this.lanePath(leg)), connectorLen: 0, holds: -1, speed: 0,
       cruise: 7 + Math.random() * 4, x: 0, z: 0, heading: 0, wait: 0, ghost: 0, stun: 0, fleet,
     };
-    this.setStraight(car);
-    car.d = Math.random() * car.lens[car.lens.length - 1] * 0.7;
-    this.sample(car);
+    car.path.d = Math.random() * car.path.len * 0.6;
+    const p = car.path.at(car.path.d);
+    car.x = p.x;
+    car.z = p.z;
+    car.heading = p.h;
     this.cars.push(car);
   }
 
@@ -112,163 +134,217 @@ export class Traffic {
     this.cars = this.cars.filter((c) => !c.fleet);
   }
 
-  private neighbour(i: number, j: number, prev: [number, number] | null): [number, number] {
-    const opts: [number, number][] = [];
-    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const a = i + di;
-      const b = j + dj;
-      if (a < 0 || b < 0 || a >= NODES || b >= NODES) continue;
-      if (prev && a === prev[0] && b === prev[1]) continue;
-      opts.push([a, b]);
+  private buildTrain() {
+    const lam = (c: number) => new THREE.MeshLambertMaterial({ color: c });
+    const win = new THREE.MeshBasicMaterial({ color: 0x9fd8ff });
+    const dark = lam(0x222831);
+    for (let k = 0; k < 6; k++) {
+      const car = new THREE.Group();
+      const loco = k === 0;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(3, 2.4, 7.8), lam(loco ? 0xc0392b : k % 2 ? 0x2f5d7c : 0x366e91));
+      body.position.y = 2.1;
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.35, 7.6), lam(0xd5dbe1));
+      roof.position.y = 3.45;
+      const base = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.6, 6.8), dark);
+      base.position.y = 0.65;
+      car.add(body, roof, base);
+      const windows = new THREE.Mesh(new THREE.BoxGeometry(3.05, 0.7, loco ? 2 : 6.4), win);
+      windows.position.set(0, 2.5, loco ? 2.6 : 0);
+      car.add(windows);
+      car.children.forEach((m) => (m.castShadow = true));
+      car.position.z = -k * 8.6;
+      this.train.add(car);
     }
-    return opts[Math.floor(Math.random() * opts.length)];
+    this.train.visible = false;
   }
 
-  private lanePoint(a: [number, number], b: [number, number], at: "start" | "end"): V2 {
-    const dx = Math.sign(b[0] - a[0]);
-    const dz = Math.sign(b[1] - a[1]);
-    const n = at === "start" ? a : b;
-    const s = at === "start" ? ROAD_HALF : -ROAD_HALF;
-    return { x: nodePos(n[0]) + dx * s - dz * LANE, z: nodePos(n[1]) + dz * s + dx * LANE };
-  }
-
-  private setPath(c: Npc, pts: V2[]) {
-    c.pts = pts;
-    c.lens = [0];
-    for (let k = 1; k < pts.length; k++) c.lens.push(c.lens[k - 1] + Math.hypot(pts[k].x - pts[k - 1].x, pts[k].z - pts[k - 1].z));
-    c.d = 0;
-  }
-
-  private setStraight(c: Npc) {
-    c.turning = false;
-    this.setPath(c, [this.lanePoint(c.from, c.to, "start"), this.lanePoint(c.from, c.to, "end")]);
-  }
-
-  private setTurn(c: Npc) {
-    const next = this.neighbour(c.to[0], c.to[1], c.from);
-    const a = this.lanePoint(c.from, c.to, "end");
-    const b = this.lanePoint(c.to, next, "start");
-    const inX = c.to[0] !== c.from[0];
-    const outX = next[0] !== c.to[0];
-    const ctrl = inX === outX ? { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 } : inX ? { x: b.x, z: a.z } : { x: a.x, z: b.z };
-    const pts: V2[] = [];
-    for (let k = 0; k <= 10; k++) {
-      const t = k / 10;
-      const u = 1 - t;
-      pts.push({ x: u * u * a.x + 2 * u * t * ctrl.x + t * t * b.x, z: u * u * a.z + 2 * u * t * ctrl.z + t * t * b.z });
+  private buildWaterLife() {
+    const lam = (c: number) => new THREE.MeshLambertMaterial({ color: c });
+    for (let k = 0; k < 4; k++) {
+      const g = new THREE.Group();
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(6, 0.8, 2.4), lam([0xffffff, 0xd9534f, 0x2f4b66, 0xf0ad4e][k]));
+      const nose = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 0.8, 3), hull.material);
+      nose.position.x = 3.5;
+      nose.rotation.y = Math.PI / 2;
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1, 1.7), lam(0xe8eef3));
+      cabin.position.set(-0.8, 0.85, 0);
+      g.add(hull, nose, cabin);
+      g.children.forEach((m) => (m.castShadow = true));
+      const v = (k % 2 ? -1 : 1) * (3 + Math.random() * 2);
+      const b = { g, x: -200 + k * 105, z: (RIVER.z0 + RIVER.z1) / 2 + (k % 2 ? -5 : 5), v };
+      g.rotation.y = v > 0 ? 0 : Math.PI;
+      this.boats.push(b);
+      this.group.add(g);
     }
-    c.from = c.to;
-    c.to = next;
-    c.turning = true;
-    this.setPath(c, pts);
+    const spots = [[-150, -26], [-30, -43], [28, -40], [160, -27], [0, 112], [3, 123], [92, 90]];
+    for (const [x, z] of spots)
+      for (let k = 0; k < 4; k++) {
+        const g = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.3, 0.35), lam(k === 0 ? 0xf5f5f5 : 0x8d6e4a));
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.25, 0.22), lam(k === 0 ? 0xf5f5f5 : 0x2e7d4f));
+        head.position.set(0.28, 0.25, 0);
+        g.add(body, head);
+        this.ducks.push({ g, x: x + k * 1.1, z: z + (k % 2), phase: k * 1.7 + x });
+        this.group.add(g);
+      }
   }
 
-  private sample(c: Npc) {
-    let k = 1;
-    while (k < c.lens.length - 1 && c.lens[k] < c.d) k++;
-    const a = c.pts[k - 1];
-    const b = c.pts[k];
-    const t = Math.min(1, Math.max(0, (c.d - c.lens[k - 1]) / (c.lens[k] - c.lens[k - 1] || 1)));
-    c.x = a.x + (b.x - a.x) * t;
-    c.z = a.z + (b.z - a.z) * t;
-    c.heading = Math.atan2(b.x - a.x, b.z - a.z);
-  }
-
-  private spawnPeds() {
-    const colors = [0x3b82f6, 0xec4899, 0x10b981, 0x8b5cf6, 0xf97316, 0x64748b];
-    let n = 0;
-    for (let i = 0; i < GRID; i++) {
-      for (let j = 0; j < GRID; j++) {
-        const vr = i % PERIOD === 0;
-        const hr = j % PERIOD === 0;
-        if (vr === hr) continue;
-        // то же правило, что и у «зебр» в city.ts
-        if ((hr ? i : j) % PERIOD !== 2 || (i + j) % 3 !== 0) continue;
-        if (n++ % 2) continue;
-        const mesh = makePerson(colors[n % colors.length]);
-        this.group.add(mesh);
-        this.peds.push({
-          mesh, x: i * TILE - HALF, z: j * TILE - HALF, horizontalRoad: hr,
-          t: Math.random() < 0.5 ? -5.6 : 5.6, dir: 1, pause: Math.random() * 6, scare: 0,
-        });
+  private updateTrain(dt: number, time: number, onHorn: () => void) {
+    if (!this.trainActive) {
+      this.trainWait -= dt;
+      if (this.trainWait <= 0) {
+        this.trainActive = true;
+        this.trainDir = Math.random() < 0.5 ? 1 : -1;
+        this.trainZ = this.trainDir > 0 ? -300 : 290;
+        this.train.visible = true;
+        this.train.rotation.y = this.trainDir > 0 ? 0 : Math.PI;
+      }
+    } else {
+      this.trainZ += this.trainDir * 17 * dt;
+      this.train.position.set(RAIL_X, 0.1, this.trainZ);
+      if (this.trainDir * this.trainZ > 310) {
+        this.trainActive = false;
+        this.train.visible = false;
+        this.trainWait = 45 + Math.random() * 40;
       }
     }
-    for (const p of this.peds) p.dir = p.t < 0 ? 1 : -1;
+    for (const b of this.barriers) {
+      const ahead = (b.z - this.trainZ) * this.trainDir;
+      const close = this.trainActive && ahead < 75 && ahead > -this.trainLen - 6;
+      if (close && !this.closed.has(b.z)) {
+        this.closed.add(b.z);
+        onHorn();
+      }
+      if (!close) this.closed.delete(b.z);
+      for (const w of b.walls) w.off = !close;
+      b.arms.forEach((a, i) => {
+        const side = i === 0 ? -1 : 1;
+        const to = close ? 0 : -side * 1.45;
+        a.rotation.x += (to - a.rotation.x) * Math.min(1, dt * 2.5);
+      });
+      b.lights.color.set(close && Math.sin(time * 9) > 0 ? 0xff3322 : 0x441111);
+    }
   }
 
-  pedPos(p: Ped): V2 {
-    return p.horizontalRoad ? { x: p.x, z: p.z + p.t } : { x: p.x + p.t, z: p.z };
+  crossingClosed(z: number) {
+    return this.closed.has(z);
+  }
+  /** Задевает ли поезд точку */
+  trainHits(x: number, z: number) {
+    if (!this.trainActive || Math.abs(x - RAIL_X) > 2.6) return false;
+    const back = (this.trainZ - z) * this.trainDir;
+    return back > -5 && back < this.trainLen;
+  }
+  /** Расстояние до запрещающей преграды-переезда по курсу */
+  crossingAhead(x: number, z: number, heading: number) {
+    const fx = Math.sin(heading);
+    if (Math.abs(fx) < 0.8) return Infinity;
+    for (const cz of this.closed) {
+      if (Math.abs(z - cz) > 6) continue;
+      const d = (RAIL_X - x) * Math.sign(fx) - 7.5;
+      if (d > -1.5) return d;
+    }
+    return Infinity;
   }
 
-  update(dt: number, time: number, player: Obstacle, night: number) {
+  update(dt: number, time: number, player: Point, people: Point[], night: number, onHorn: () => void) {
     this.glow.opacity = night * 0.22;
-    for (const p of this.peds) {
-      p.scare = Math.max(0, p.scare - dt);
-      if (p.pause > 0) p.pause -= dt;
-      else {
-        const pos = this.pedPos(p);
-        // с тротуара не выходим под колёса
-        const onCurb = Math.abs(p.t) > 5.3;
-        if (!(onCurb && Math.hypot(pos.x - player.x, pos.z - player.z) < 9)) p.t += p.dir * dt * 1.9;
-        if (Math.abs(p.t) > 5.6) {
-          p.t = Math.sign(p.t) * 5.6;
-          p.dir = -p.dir;
-          p.pause = 3 + Math.random() * 8;
-        }
-      }
-      const pos = this.pedPos(p);
-      const walking = p.pause <= 0;
-      p.mesh.position.set(pos.x, ROAD_Y + (walking ? Math.abs(Math.sin(time * 9)) * 0.15 : 0) + (p.scare > 2 ? (p.scare - 2) * 2 : 0), pos.z);
-      p.mesh.rotation.y = p.horizontalRoad ? (p.dir > 0 ? 0 : Math.PI) : (p.dir * Math.PI) / 2;
+    this.updateTrain(dt, time, onHorn);
+    for (const b of this.boats) {
+      b.x += b.v * dt;
+      if (b.x > 280) b.x = -300;
+      if (b.x < -300) b.x = 280;
+      b.g.position.set(b.x, -1.05 + Math.sin(time * 1.7 + b.x) * 0.06, b.z);
     }
+    for (const d of this.ducks) {
+      const a = time * 0.25 + d.phase;
+      d.g.position.set(d.x + Math.cos(a) * 2.2, (Math.abs(d.x) < 12 ? 0.1 : -1.15) + Math.sin(time * 3 + d.phase) * 0.04, d.z + Math.sin(a) * 1.4);
+      d.g.rotation.y = -a - Math.PI / 2;
+    }
+
+    for (const [k, l] of this.locks) if ((l.t -= dt) <= 0) this.locks.delete(k);
 
     for (const c of this.cars) {
       c.ghost = Math.max(0, c.ghost - dt);
       c.stun = Math.max(0, c.stun - dt);
-      let target = c.turning ? c.cruise * 0.7 : c.cruise;
+      const turning = c.path.d < c.connectorLen;
+      let target = turning ? c.cruise * 0.65 : c.cruise;
       const fx = Math.sin(c.heading);
       const fz = Math.cos(c.heading);
       let blocked = false;
-      const check = (o: Obstacle, reach: number) => {
+      const check = (o: Point, reach: number, width = 1.9) => {
         const dx = o.x - c.x;
         const dz = o.z - c.z;
+        if (Math.abs(dx) > reach || Math.abs(dz) > reach) return;
         const ahead = dx * fx + dz * fz;
         const side = Math.abs(dx * fz - dz * fx);
-        if (ahead > 0.5 && ahead < reach && side < 2) {
-          target = Math.min(target, ahead < 6.5 ? 0 : (ahead - 6.5) * 2);
+        if (ahead > 0.5 && ahead < reach && side < width) {
+          target = Math.min(target, ahead < 6.8 ? 0 : (ahead - 6.8) * 1.6);
           blocked = true;
         }
       };
       if (c.ghost <= 0) {
-        check(player, 13);
-        for (const o of this.cars) if (o !== c) check(o, 11);
-        for (const p of this.peds) if (Math.abs(p.t) < 5) check(this.pedPos(p), 11);
+        check(player, 14);
+        for (const o of this.cars) if (o !== c) check(o, 12);
       }
-      const len = c.lens[c.lens.length - 1];
-      if (!c.turning && hasLight(c.to[0], c.to[1])) {
-        const state = lightState(time, c.to[0], c.to[1], c.to[0] !== c.from[0]);
-        const left = len - c.d - 2.5;
-        if (state !== "g" && left > -0.8 && left < 10 && !(state === "y" && left < 3)) target = Math.min(target, Math.max(0, left * 1.5));
+      for (const p of people) check(p, 11);
+
+      // конец полосы: светофор или очередь на перекрёстке
+      const nodeId = endNode(c.leg);
+      const node = NODES[nodeId];
+      const left = c.path.len - c.path.d - 2.3;
+      const stopAt = (d: number) => (target = Math.min(target, d <= 0.2 ? 0 : Math.sqrt(2 * 5 * d)));
+      if (node.signal) {
+        const axis = Math.abs(legTangent(c.leg, false).x) > 0.5;
+        const l = lightState(time, nodeId, axis);
+        if (l.s !== "g" && left > -1 && left < 22 && !(l.s === "y" && left < 4)) stopAt(left);
+      } else if (node.edges.length > 2 && left < 9) {
+        const lock = this.locks.get(nodeId);
+        if (!lock || lock.car === c) {
+          this.locks.set(nodeId, { car: c, t: 4 });
+          c.holds = nodeId;
+        } else if (left > -1) {
+          stopAt(left);
+          blocked = true;
+        }
       }
+      const cross = this.crossingAhead(c.x, c.z, c.heading);
+      if (cross < 20) stopAt(cross);
+
       if (blocked && c.speed < 0.5) {
         c.wait += dt;
-        if (c.wait > 6) {
+        if (c.wait > 7) {
           c.ghost = 2.5;
           c.wait = 0;
         }
       } else c.wait = 0;
       if (c.stun > 0) target = 0;
-      c.speed += Math.max(-18 * dt, Math.min(5 * dt, target - c.speed));
-      c.d += Math.max(0, c.speed) * dt;
-      if (c.d >= len) {
-        const extra = c.d - len;
-        if (c.turning) this.setStraight(c);
-        else this.setTurn(c);
-        c.d = extra;
+      c.speed += Math.max(-18 * dt, Math.min(4.5 * dt, target - c.speed));
+      c.path.d += Math.max(0, c.speed) * dt;
+
+      if (c.holds >= 0 && c.holds === startNode(c.leg) && c.path.d > c.connectorLen + 3) {
+        if (this.locks.get(c.holds)?.car === c) this.locks.delete(c.holds);
+        c.holds = -1;
       }
-      this.sample(c);
-      c.mesh.group.position.set(c.x, ROAD_Y, c.z);
-      c.mesh.group.rotation.y = c.heading;
+      if (c.path.d >= c.path.len) {
+        const extra = c.path.d - c.path.len;
+        const next = this.nextLeg(c.leg);
+        const lane = this.lanePath(next);
+        const from = c.path.pts[c.path.pts.length - 1];
+        const bend = connector(from, legTangent(c.leg, false), lane[0], legTangent(next, true));
+        const path = new Path([from, ...bend, ...lane]);
+        c.connectorLen = path.lens[bend.length + 1];
+        c.path = path;
+        c.path.d = extra;
+        c.leg = next;
+      }
+      const p = c.path.at(c.path.d);
+      c.x = p.x;
+      c.z = p.z;
+      c.heading = p.h;
+      const y = height(c.x, c.z);
+      c.mesh.group.position.set(c.x, y + 0.02, c.z);
+      c.mesh.group.rotation.set(-Math.atan2(height(c.x + fx * 1.5, c.z + fz * 1.5) - height(c.x - fx * 1.5, c.z - fz * 1.5), 3), c.heading, 0, "YXZ");
       for (const w of c.mesh.wheels) w.rotation.x += (c.speed * dt) / 0.33;
     }
   }

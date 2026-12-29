@@ -1,27 +1,42 @@
 import * as THREE from "three";
-import { atlas, buildCar, type CarMesh } from "./assets";
+import { buildCar, cityMaterial, loadAssets, uniforms, type CarMesh } from "./assets";
 import { GameAudio } from "./audio";
-import {
-  BLOCKS, HALF, NODES, OUTER, ROAD_Y, SPAN, STATION, buildCity, findRoute, hasLight, lightState, nodePos, routeLength,
-  type CityVisuals, type Spot, type V2,
-} from "./city";
+import { STATION, STATION_PAD, buildCity, type City } from "./city";
+import { Crowd, person, type Person } from "./crowd";
+import { Dialogue } from "./dialogue";
 import {
   CARS, DRIVER_DAILY, DRIVER_NAMES, LICENSE_DAILY, PAX, UPGRADES, WEATHER, avgRating, driverIncome, hireCost, loadSave,
   makeOrder, newSave, officeCost, officeSlots, storeSave, timeInfo, type Order, type SaveData, type UpgradeId, type WeatherId,
 } from "./economy";
 import { Environment } from "./environment";
-import { Traffic, makePerson } from "./traffic";
+import { CityLife, type CityEvent } from "./events";
+import { EDGES, NODES, RAIL_X, ROAD_HALF, X, Z, height, lightState, onCanalBridge, onRiverBridge, pointOn, RIVER, zoneOf } from "./map";
+import {
+  connector, endNode, findRoute, headingDir, lanePoints, legTangent, nextManeuver, orientSpot, project, trimAt,
+  turnAngle, type Leg, type Maneuver, type Route, type Spot,
+} from "./nav";
+import { Path, Traffic } from "./traffic";
 
 export type Phase = "toPickup" | "boarding" | "riding" | "leaving";
+export type ControlMode = "full" | "turns";
+export type TurnKind = "left" | "straight" | "right";
+export type PhoneTab = "orders" | "nav" | "radio" | "biz";
+
+export interface Penalty {
+  text: string;
+  total: number;
+  count: number;
+}
 
 export interface Ride {
   order: Order;
   phase: Phase;
   score: number;
-  log: Record<string, { text: string; delta: number }>;
+  log: Record<string, Penalty>;
   elapsed: number;
   timer: number;
-  distStart: number;
+  clean: number;
+  goodTurns: number;
 }
 
 export interface Result {
@@ -29,7 +44,7 @@ export interface Result {
   stars: number;
   fare: number;
   tip: number;
-  log: { text: string; delta: number }[];
+  log: Penalty[];
   comment: string;
 }
 
@@ -40,47 +55,73 @@ export interface Toast {
   ttl: number;
 }
 
-const COMMENTS = [
-  ["Это был кошмар! Жалоба отправлена.", "Я чуть не поседел!"],
-  ["Очень неприятная поездка.", "Больше с вами не поеду."],
-  ["Нормально, но есть куда расти.", "Доехали, и ладно."],
-  ["Хорошая поездка, спасибо!", "Всё понравилось, почти идеально."],
-  ["Лучший водитель в городе!", "Идеально! Как на облаке."],
-];
+export interface TurnPrompt {
+  options: TurnKind[];
+  recommended: TurnKind | null;
+  chosen: TurnKind | null;
+  dist: number;
+  waiting: boolean;
+}
+
+interface Auto {
+  leg: Leg;
+  path: Path;
+  connectorLen: number;
+  /** позиция начала полосы вдоль участка (по ходу движения) */
+  s0: number;
+  options: Partial<Record<TurnKind, Leg>>;
+  single: Leg | null;
+  chosen: TurnKind | null;
+  blocked: number;
+  ghost: number;
+  waiting: boolean;
+}
+
+const START = { x: -30, z: Z[3] + 2.4, h: Math.PI / 2 };
+const CONTROL_KEY = "driver-control";
 
 export class Game {
   audio = new GameAudio();
+  chat = new Dialogue(() => this.audio.play("msg"));
   save: SaveData = loadSave() ?? newSave();
   hasSave = !!loadSave();
+  ready = false;
+  error = "";
   mode: "menu" | "play" | "paused" = "menu";
+  control: ControlMode = "full";
   weather: WeatherId = "clear";
   forecast: WeatherId = "cloudy";
-  private weatherLeft = 150; // игровые минуты
+  private weatherLeft = 130; // игровые минуты
   orders: Order[] = [];
   ride: Ride | null = null;
   result: Result | null = null;
   toasts: Toast[] = [];
-  speech = "";
-  private speechT = 0;
   online = true;
   navStation = false;
   atStation = false;
-  route: V2[] = [];
-  routeDist = 0;
-  player = { x: nodePos(3) + 14, z: nodePos(3) + 1.6, h: Math.PI / 2, vx: 0, vz: 0, speed: 0 };
+  route: Route | null = null;
+  maneuver: Maneuver | null = null;
+  turnPrompt: TurnPrompt | null = null;
+  phoneTab: PhoneTab = "orders";
+  phoneBig = false;
+  player = { x: START.x, z: START.z, h: START.h, vx: 0, vz: 0, speed: 0 };
   traffic!: Traffic;
+  city!: City;
+  life!: CityLife;
+  private crowd!: Crowd;
 
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
-  private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 700);
-  private city: CityVisuals;
-  private env: Environment;
+  private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 800);
+  private env!: Environment;
   private car!: CarMesh;
+  private carMat = cityMaterial();
   private headlights: THREE.SpotLight[] = [];
-  private headGlow!: THREE.MeshBasicMaterial;
+  private headGlow = new THREE.MeshBasicMaterial({ color: 0xfff4cc });
   private tailMat = new THREE.MeshBasicMaterial({ color: 0x661111 });
   private keys = new Set<string>();
   private pedal = { gas: 0, brake: 0, steer: 0 };
+  private auto: Auto | null = null;
   private raf = 0;
   private last = 0;
   private time = 0;
@@ -88,35 +129,62 @@ export class Game {
   private version = 0;
   private emitT = 0;
   private saveT = 0;
-  private orderT = 1;
+  private orderT = 1.5;
   private routeT = 0;
+  private bestDist = Infinity;
   private toastId = 1;
   private cooldown: Record<string, number> = {};
-  private accum = { speed: 0, oncoming: 0, income: 0, incomeMin: 0 };
-  private camFocus = new THREE.Vector3();
+  private timers = { speed: 0, oncoming: 0, offroad: 0 };
+  private accum = { income: 0, incomeMin: 0 };
+  private camFocus = new THREE.Vector3(START.x, 0, START.z);
   private zoomIndex = 1;
-  private viewSize = 52;
-  private passenger: THREE.Group | null = null;
+  private viewSize = 54;
+  private passenger: Person | null = null;
+  private seenEvents = new Set<number>();
+  private lastWeather: WeatherId = "clear";
   private marker = new THREE.Group();
-  private routeGroup = new THREE.Group();
+  private routeArrows!: THREE.InstancedMesh;
   private host: HTMLElement;
+  private disposed = false;
 
   constructor(host: HTMLElement) {
     this.host = host;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     host.appendChild(this.renderer.domElement);
+    try {
+      this.control = localStorage.getItem(CONTROL_KEY) === "turns" ? "turns" : "full";
+    } catch {
+      /* хранилище недоступно */
+    }
+    this.load().catch((e) => {
+      console.error(e);
+      this.error = "Не удалось построить город. Перезагрузите страницу.";
+      this.emit();
+    });
+  }
 
+  private async load() {
+    await loadAssets();
+    if (this.disposed) return;
     this.city = buildCity();
-    this.scene.add(this.city.group, this.marker, this.routeGroup);
+    this.scene.add(this.city.group, this.marker);
     this.env = new Environment(this.scene, this.city);
-    this.traffic = new Traffic(this.scene, this.city.material);
+    this.traffic = new Traffic(this.scene, this.city.barriers);
     this.traffic.setFleet(this.save.drivers.length);
+    this.crowd = new Crowd(this.scene);
+    this.life = new CityLife(this.scene, this.city, this.crowd);
     this.buildPlayerCar();
     this.buildMarker();
-    this.camFocus.set(this.player.x, 0, this.player.z);
+
+    const arrow = new THREE.BufferGeometry();
+    arrow.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, 0.8, 0.7, 0, -0.2, 0.7, 0, -0.75, 0, 0, 0.8, 0.7, 0, -0.75, 0, 0, 0.25, 0, 0, 0.8, 0, 0, 0.25, -0.7, 0, -0.75, 0, 0, 0.8, -0.7, 0, -0.75, -0.7, 0, -0.2], 3));
+    this.routeArrows = new THREE.InstancedMesh(arrow, new THREE.MeshBasicMaterial({ color: 0x3b9bff, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }), 260);
+    this.routeArrows.frustumCulled = false;
+    this.routeArrows.count = 0;
+    this.scene.add(this.routeArrows);
 
     window.addEventListener("resize", this.resize);
     window.addEventListener("keydown", this.onKey);
@@ -124,10 +192,13 @@ export class Game {
     window.addEventListener("blur", this.onBlur);
     this.renderer.domElement.addEventListener("wheel", this.onWheel, { passive: true });
     this.resize();
+    this.ready = true;
     this.raf = requestAnimationFrame(this.loop);
+    this.emit();
   }
 
   dispose() {
+    this.disposed = true;
     cancelAnimationFrame(this.raf);
     window.removeEventListener("resize", this.resize);
     window.removeEventListener("keydown", this.onKey);
@@ -141,10 +212,10 @@ export class Game {
   // ---------- React ----------
   subscribe = (fn: () => void) => {
     this.listeners.add(fn);
-    return () => this.listeners.delete(fn);
+    return () => void this.listeners.delete(fn);
   };
   getVersion = () => this.version;
-  private emit() {
+  emit() {
     this.version++;
     this.listeners.forEach((f) => f());
   }
@@ -162,6 +233,10 @@ export class Game {
   get kmh() {
     return Math.round(Math.abs(this.player.speed) * 3.6);
   }
+  /** игровое время в секундах — по нему работают светофоры */
+  get clockTime() {
+    return this.time;
+  }
   get target(): Spot | null {
     if (this.navStation) return STATION;
     if (!this.ride) return null;
@@ -170,23 +245,54 @@ export class Game {
 
   // ---------- Действия ----------
   start(fresh: boolean) {
+    if (!this.ready) return;
     if (fresh) {
       this.save = newSave();
-      this.hasSave = false;
       this.ride = null;
       this.result = null;
       this.orders = [];
+      this.chat.clear();
       this.removePassenger();
       this.traffic.clearFleet();
-      this.weather = "clear";
+      this.weather = this.lastWeather = "clear";
       this.navStation = false;
-      Object.assign(this.player, { x: nodePos(3) + 14, z: nodePos(3) + 1.6, h: Math.PI / 2, vx: 0, vz: 0, speed: 0 });
+      Object.assign(this.player, { x: START.x, z: START.z, h: START.h, vx: 0, vz: 0, speed: 0 });
+      this.auto = null;
       this.buildPlayerCar();
     }
+    this.hasSave = true;
     this.audio.init();
     if (!this.audio.playing) this.audio.tune(0);
     this.mode = "play";
-    this.toast("Смена началась! Примите заказ в телефоне (клавиша 1)", "info");
+    this.phoneTab = "orders";
+    this.camFocus.set(this.player.x, 0, this.player.z);
+    this.resize();
+    this.toast(this.control === "turns" ? "Примите заказ — машина поедет сама, ваши только повороты" : "Смена началась! Примите заказ в телефоне", "info");
+    storeSave(this.save);
+    this.emit();
+  }
+
+  toMenu() {
+    this.persist();
+    this.audio.silence();
+    this.mode = "menu";
+    this.keys.clear();
+    this.emit();
+  }
+
+  setControl(mode: ControlMode) {
+    if (mode === this.control) return;
+    this.control = mode;
+    this.auto = null;
+    this.turnPrompt = null;
+    this.keys.clear();
+    this.pedal = { gas: 0, brake: 0, steer: 0 };
+    try {
+      localStorage.setItem(CONTROL_KEY, mode);
+    } catch {
+      /* хранилище недоступно */
+    }
+    if (this.mode === "play") this.toast(mode === "turns" ? "Автопилот: выбирайте только повороты (тариф −15%)" : "Ручное управление", "info");
     this.emit();
   }
 
@@ -198,14 +304,24 @@ export class Game {
     this.emit();
   }
 
-  toast(text: string, tone: Toast["tone"] = "info") {
-    this.toasts = [...this.toasts.slice(-2), { id: this.toastId++, text, tone, ttl: 3.5 }];
+  setTab(tab: PhoneTab) {
+    this.phoneTab = tab;
     this.emit();
   }
 
-  private say(text: string) {
-    this.speech = text;
-    this.speechT = 3.5;
+  toast(text: string, tone: Toast["tone"] = "info") {
+    this.toasts = [...this.toasts.slice(-1), { id: this.toastId++, text, tone, ttl: 3.2 }];
+    this.emit();
+  }
+
+  /** Направление прибытия определяет сторону дороги — клиент всегда ждёт по правую руку */
+  private orderSpots(o: Order) {
+    const toPick = findRoute(this.player, this.player.h, o.pickup);
+    orientSpot(o.pickup, toPick.arrive);
+    const e = EDGES[o.pickup.edge];
+    const p = pointOn(e, o.pickup.s);
+    const heading = Math.atan2(p.dx * toPick.arrive, p.dz * toPick.arrive);
+    orientSpot(o.dropoff, findRoute(p, heading, o.dropoff).arrive);
   }
 
   acceptOrder(id: number) {
@@ -213,13 +329,13 @@ export class Game {
     if (!o || this.ride) return;
     this.navStation = false;
     this.result = null;
-    this.ride = {
-      order: o, phase: "toPickup", score: 5, log: {}, elapsed: 0, timer: 0,
-      distStart: routeLength(findRoute(this.player, this.player.h, o.pickup)),
-    };
+    this.orderSpots(o);
+    this.ride = { order: o, phase: "toPickup", score: 5, log: {}, elapsed: 0, timer: 0, clean: 0, goodTurns: 0 };
     this.orders = [];
     this.spawnPassenger(o);
-    this.routeT = 0;
+    this.chat.start(o);
+    this.resetRoute();
+    this.phoneTab = "nav";
     this.toast(`Заказ принят: ${o.pickup.name}`, "good");
   }
 
@@ -231,16 +347,19 @@ export class Game {
 
   cancelRide() {
     if (!this.ride) return;
-    this.save.ratings.push(this.ride.phase === "riding" ? 1 : 3);
-    this.save.ratings = this.save.ratings.slice(-50);
+    const onBoard = this.ride.phase === "riding";
+    if (onBoard) this.save.ratings = [...this.save.ratings, 1].slice(-50);
     this.ride = null;
+    this.chat.clear();
     this.removePassenger();
     this.orderT = 5;
-    this.toast("Заказ отменён — рейтинг пострадал", "bad");
+    this.phoneTab = "orders";
+    this.toast(onBoard ? "Поездка прервана — клиент ставит 1★" : "Заказ отменён. На рейтинг не влияет", onBoard ? "bad" : "info");
   }
 
   closeResult() {
     this.result = null;
+    this.chat.clear();
     this.emit();
   }
 
@@ -252,8 +371,15 @@ export class Game {
 
   toggleStationNav() {
     this.navStation = !this.navStation;
-    this.routeT = 0;
+    this.resetRoute();
     this.emit();
+  }
+
+  private resetRoute() {
+    this.routeT = 0;
+    this.bestDist = Infinity;
+    // стоящая машина на автопилоте может сразу развернуться в сторону цели
+    if (this.control === "turns" && Math.abs(this.player.speed) < 1) this.auto = null;
   }
 
   private pay(cost: number) {
@@ -268,7 +394,7 @@ export class Game {
 
   serviceCost(kind: "fuel" | "repair") {
     const need = 100 - (kind === "fuel" ? this.save.fuel : this.save.health);
-    return Math.ceil(need * (kind === "fuel" ? 8 : 14) * (this.atStation ? 1 : 2));
+    return Math.ceil(need * (kind === "fuel" ? 7 : 12) * (this.atStation ? 1 : 2));
   }
 
   service(kind: "fuel" | "repair") {
@@ -348,42 +474,66 @@ export class Game {
     this.emit();
   }
 
+  // ---------- Ввод ----------
   setKey(code: string, down: boolean) {
     if (down) this.keys.add(code);
     else this.keys.delete(code);
   }
 
-  horn() {
-    this.audio.play("horn");
-    if (this.ride?.phase === "riding" && !this.cooldown.horn) {
-      this.cooldown.horn = 6;
-      this.penalize("horn", "Сигналил без причины", 0.1, "comfort");
-    }
+  chooseTurn(kind: TurnKind) {
+    if (!this.auto || !this.auto.options[kind]) return;
+    this.auto.chosen = kind;
+    if (this.turnPrompt) this.turnPrompt = { ...this.turnPrompt, chosen: kind };
+    this.emit();
   }
 
-  cycleZoom() {
-    this.zoomIndex = (this.zoomIndex + 1) % 3;
-    this.viewSize = [38, 52, 74][this.zoomIndex];
+  reply(i: number) {
+    this.chat.choose(i);
+    this.emit();
+  }
+
+  horn() {
+    this.audio.play("horn");
+    for (const p of this.crowd.people) if (Math.hypot(p.x - this.player.x, p.z - this.player.z) < 9) p.scare = 1.5;
+    if (this.ride?.phase === "riding") this.chat.react("honk");
+  }
+
+  cycleZoom(dir = 1) {
+    this.zoomIndex = (this.zoomIndex + dir + 3) % 3;
+    this.viewSize = [40, 54, 76][this.zoomIndex];
     this.resize();
   }
 
-  // ---------- Ввод ----------
   private onKey = (e: KeyboardEvent) => {
-    if ((e.target as HTMLElement)?.tagName === "INPUT") return;
-    if (e.code.startsWith("Arrow") || e.code === "Space") {
-      e.preventDefault();
-      (document.activeElement as HTMLElement)?.blur?.();
-    }
-    if (e.code === "Escape" || e.code === "KeyP") return this.togglePause();
+    if (this.mode === "menu" || (e.target as HTMLElement)?.tagName === "INPUT") return;
+    if (e.code.startsWith("Arrow") || e.code === "Space" || e.code === "Tab") e.preventDefault();
+    if (e.code === "Escape") return this.togglePause();
     if (this.mode !== "play") return;
     if (!e.repeat) {
       if (e.code === "KeyH") this.horn();
-      if (e.code === "KeyC") this.cycleZoom();
-      if (e.code === "KeyM") this.audio.toggle();
-      if (e.code === "KeyN") this.audio.tune(this.audio.station + 1);
-      if (e.code === "Enter") {
+      else if (e.code === "KeyC") this.cycleZoom();
+      else if (e.code === "KeyT") this.setControl(this.control === "full" ? "turns" : "full");
+      else if (e.code === "KeyQ") {
+        const tabs: PhoneTab[] = ["orders", "nav", "radio", "biz"];
+        this.setTab(tabs[(tabs.indexOf(this.phoneTab) + 1) % tabs.length]);
+      } else if (e.code === "Tab") {
+        this.phoneBig = !this.phoneBig;
+        this.emit();
+      } else if (/^Digit[123]$/.test(e.code)) this.reply(+e.code.slice(5) - 1);
+      else if (e.code === "Enter") {
         if (this.result) this.closeResult();
         else if (this.orders[0]) this.acceptOrder(this.orders[0].id);
+      } else if (e.code === "KeyM") {
+        this.audio.toggle();
+        this.emit();
+      } else if (e.code === "KeyN") {
+        this.audio.tune(this.audio.station + 1);
+        this.emit();
+      }
+      if (this.control === "turns") {
+        if (e.code === "KeyA" || e.code === "ArrowLeft") this.chooseTurn("left");
+        if (e.code === "KeyD" || e.code === "ArrowRight") this.chooseTurn("right");
+        if (e.code === "KeyW" || e.code === "ArrowUp") this.chooseTurn("straight");
       }
     }
     this.keys.add(e.code);
@@ -391,8 +541,11 @@ export class Game {
   private onKeyUp = (e: KeyboardEvent) => this.keys.delete(e.code);
   private onBlur = () => this.keys.clear();
   private onWheel = (e: WheelEvent) => {
-    this.viewSize = THREE.MathUtils.clamp(this.viewSize + Math.sign(e.deltaY) * 4, 32, 90);
-    this.resize();
+    const next = Math.max(0, Math.min(2, this.zoomIndex + Math.sign(e.deltaY)));
+    if (next !== this.zoomIndex && !this.cooldown.wheel) {
+      this.cooldown.wheel = 0.2;
+      this.cycleZoom(next - this.zoomIndex);
+    }
   };
 
   private resize = () => {
@@ -400,124 +553,192 @@ export class Game {
     const h = this.host.clientHeight || window.innerHeight;
     this.renderer.setSize(w, h);
     const aspect = w / h;
-    const vh = aspect < 1 ? this.viewSize * 1.25 : this.viewSize;
-    this.camera.left = (-vh * aspect) / 2;
-    this.camera.right = (vh * aspect) / 2;
-    this.camera.top = vh / 2;
-    this.camera.bottom = -vh / 2;
+    const size = (this.mode === "menu" ? 74 : this.viewSize) * (aspect < 1 ? 1.25 : 1);
+    this.camera.left = (-size * aspect) / 2;
+    this.camera.right = (size * aspect) / 2;
+    this.camera.top = size / 2;
+    this.camera.bottom = -size / 2;
     this.camera.updateProjectionMatrix();
   };
 
   // ---------- Объекты ----------
   private buildPlayerCar() {
     if (this.car) this.scene.remove(this.car.group);
-    const mat = new THREE.MeshLambertMaterial({ map: atlas() });
-    this.car = buildCar(this.carDef.model, mat);
-    if (this.carDef.model !== "car_taxi") {
-      const sign = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.4, 0.55), new THREE.MeshBasicMaterial({ color: 0xffd21f }));
-      sign.position.set(0, 1.85, -0.2);
-      this.car.body.add(sign);
-    }
+    this.car = buildCar(this.carDef.model, this.carMat);
     this.headlights = [];
-    this.headGlow = new THREE.MeshBasicMaterial({ color: 0xfff6d0 });
-    for (const x of [-0.6, 0.6]) {
-      const l = new THREE.SpotLight(0xfff0c8, 0, 38, 0.5, 0.6, 1);
-      l.position.set(x, 1.6, 1.9);
-      l.target.position.set(x * 2, 0, 14);
-      this.car.group.add(l, l.target);
-      this.headlights.push(l);
-      const g = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.18, 0.06), this.headGlow);
-      g.position.set(x, 0.75, 2.18);
-      const t = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.18, 0.06), this.tailMat);
-      t.position.set(x, 0.75, -2.18);
-      this.car.body.add(g, t);
+    for (const sx of [-0.7, 0.7]) {
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.22, 0.12), this.headGlow);
+      lamp.position.set(sx, 0.95, 2.02);
+      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.2, 0.12), this.tailMat);
+      tail.position.set(sx, 1, -2.02);
+      const light = new THREE.SpotLight(0xfff0c0, 0, 34, 0.55, 0.6, 1.2);
+      light.position.set(sx, 1.4, 1.9);
+      light.target.position.set(sx * 1.6, -0.6, 14);
+      this.car.body.add(lamp, tail);
+      this.car.group.add(light, light.target);
+      this.headlights.push(light);
     }
     this.scene.add(this.car.group);
   }
 
   private buildMarker() {
-    const mat = new THREE.MeshBasicMaterial({ color: 0x35d07f, transparent: true, opacity: 0.85, depthWrite: false });
-    const ring = new THREE.Mesh(new THREE.RingGeometry(2.4, 3, 32), mat);
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.y = ROAD_Y + 0.1;
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(1.1, 2.2, 4), new THREE.MeshBasicMaterial({ color: 0x35d07f, depthTest: false, transparent: true, opacity: 0.9 }));
-    cone.rotation.x = Math.PI;
-    cone.renderOrder = 10;
-    this.marker.add(ring, cone);
-    this.marker.visible = false;
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(2, 2.6, 32).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0x35e08a, transparent: true, opacity: 0.85, depthWrite: false }),
+    );
+    ring.position.y = 0.25;
+    const pin = new THREE.Mesh(new THREE.OctahedronGeometry(0.9), new THREE.MeshBasicMaterial({ color: 0x35e08a }));
+    pin.scale.y = 1.5;
+    this.marker.add(ring, pin);
   }
 
   private curbPoint(s: Spot) {
-    return s.horizontal ? { x: s.x, z: s.z + s.side * 2.4 } : { x: s.x + s.side * 2.4, z: s.z };
+    const e = EDGES[s.edge];
+    const p = pointOn(e, s.s);
+    const off = (e.kind === "street" ? 6 : 3.3) * s.side;
+    return { x: p.x - p.dz * off, z: p.z + p.dx * off };
   }
 
   private spawnPassenger(o: Order) {
     this.removePassenger();
-    const color = o.type === "vip" ? 0x1f2937 : o.type === "party" ? 0xd946ef : o.type === "careful" ? 0x0d9488 : o.type === "hurry" ? 0xef4444 : 0x2563eb;
-    this.passenger = makePerson(color);
-    const c = this.curbPoint(o.pickup);
-    this.passenger.position.set(c.x, 0.5, c.z);
-    this.scene.add(this.passenger);
+    const p = this.curbPoint(o.pickup);
+    this.passenger = person(p.x, p.z, { pose: "wave", color: 0xffb020, scale: 1.12, sign: undefined });
+    this.crowd.add(this.passenger);
   }
 
   private removePassenger() {
-    if (this.passenger) this.scene.remove(this.passenger);
+    if (this.passenger) this.crowd.remove([this.passenger]);
     this.passenger = null;
   }
 
   // ---------- Оценка ----------
-  private penalize(key: string, text: string, amount: number, kind: "comfort" | "speed" | "time" | "safety", notify = true) {
+  private penalize(key: string, text: string, amount: number, cap = 5) {
     const r = this.ride;
-    if (!r || (r.phase !== "riding" && !(r.phase === "toPickup" && kind === "safety"))) return;
-    const p = PAX[r.order.type];
-    let k = kind === "safety" ? 1 : p[kind];
-    if (kind === "comfort") k *= 1 - this.carDef.comfort * 0.6 - this.save.upgrades.suspension * 0.1;
-    if (r.phase === "toPickup") k *= 0.35;
-    const d = Math.min(amount * k, r.score - 1);
-    if (d <= 0) return;
-    r.score -= d;
-    const e = (r.log[key] ??= { text, delta: 0 });
-    e.delta += d;
-    if (notify) {
-      this.toast(`−${d.toFixed(1)}★ ${text}`, "bad");
-      if (r.phase === "riding") {
-        const lines: Record<string, string> = {
-          crash: "Эй! Вы что творите?!", ped: "ЧЕЛОВЕК! Остановите!", red: "Там же красный!", speed: "Не гоните так, пожалуйста!",
-          lane: "Это встречка!", brake: "Ой! Полегче с тормозом.", turn: "Меня сейчас укачает…", curb: "Аккуратнее с бордюром!",
-        };
-        if (lines[key]) this.say(lines[key]);
-      }
-    }
+    if (!r || r.phase !== "riding") return; // до посадки и после высадки оценка не меняется
+    r.clean = 0;
+    const cur = r.log[key] ?? { text, total: 0, count: 0 };
+    const add = Math.min(amount, cap - cur.total);
+    cur.count++;
+    cur.total += add;
+    r.log[key] = cur;
+    if (add <= 0) return;
+    r.score = Math.max(1, r.score - add);
+    this.toast(`−${add.toFixed(1)}★  ${text}`, "bad");
+  }
+
+  private comfortFactor() {
+    return this.ride ? Math.max(0.5, Math.min(1.4, PAX[this.ride.order.type].comfort)) : 1;
   }
 
   private finishRide() {
     const r = this.ride!;
     const o = r.order;
     const p = PAX[o.type];
-    const stars = THREE.MathUtils.clamp(Math.round(r.score), 1, 5);
-    let tip = 0;
+    const mood = this.chat.mood;
+    const stars = Math.max(1, Math.min(5, Math.round(r.score + (mood >= 80 ? 0.3 : mood <= 20 ? -0.35 : 0))));
     const w = WEATHER[this.weather];
     const bonus = w.tip * (1 + (w.tip > 1 ? this.save.upgrades.climate * 0.15 : 0) + (this.audio.playing ? this.save.upgrades.audio * 0.08 : 0));
-    const chance = stars <= 2 ? 0 : p.tip * ((stars - 2) / 3) * bonus;
-    if (Math.random() < chance) tip = Math.round((o.fare * (0.07 + Math.random() * 0.23) * (stars / 5) * bonus) / 10) * 10;
-    const fine = stars === 1 ? 0.6 : 1; // за 1★ агрегатор удерживает часть
-    const fare = Math.round(o.fare * fine);
+    const chance = stars <= 2 ? 0 : p.tip * ((stars - 2) / 3) * bonus * (0.5 + mood / 100);
+    let tip = 0;
+    if (Math.random() < chance)
+      tip = Math.round((o.fare * (0.07 + Math.random() * 0.2 + r.goodTurns * 0.008) * (stars / 5) * bonus * (0.6 + mood / 140)) / 10) * 10;
+    let fare = o.fare;
+    const log = Object.values(r.log).filter((l) => l.total > 0);
+    if (this.control === "turns") {
+      fare = Math.round((fare * 0.85) / 10) * 10;
+      log.push({ text: "Комиссия автопилота 15%", total: 0, count: 1 });
+    }
+    if (stars === 1) {
+      fare = Math.round(fare * 0.7);
+      log.push({ text: "Удержано 30% тарифа", total: 0, count: 1 });
+    }
     this.save.money += fare + tip;
     this.save.tips += tip;
     this.save.rides++;
     this.save.ratings = [...this.save.ratings, stars].slice(-50);
-    const log = Object.values(r.log);
-    if (fine < 1) log.push({ text: "Удержано 40% тарифа", delta: 0 });
-    const c = COMMENTS[stars - 1];
-    this.result = { name: o.name, stars, fare, tip, log, comment: c[Math.floor(Math.random() * c.length)] };
+    this.chat.finish(stars, tip);
+    const comment = this.chat.messages.filter((m) => m.from === "pax").pop()?.text ?? "";
+    this.result = { name: o.name, stars, fare, tip, log, comment };
     this.ride = null;
-    this.orderT = 5;
+    this.orderT = 6;
+    this.phoneTab = "orders";
     this.audio.play("cash");
     this.toast(`+${fare + tip} ₽ · ${"★".repeat(stars)}`, "good");
     this.persist();
   }
 
-  // ---------- Симуляция ----------
+  private updateRide(dt: number) {
+    const r = this.ride;
+    const pl = this.player;
+    if (!r) return;
+    const o = r.order;
+    const stopped = Math.abs(pl.speed) < 1.2;
+    const reached = (s: Spot) => {
+      const p = pointOn(EDGES[s.edge], s.s);
+      return Math.hypot(pl.x - p.x, pl.z - p.z) < 8.5;
+    };
+    if (r.phase === "toPickup") {
+      r.elapsed += dt;
+      if (r.elapsed > 150) {
+        this.toast(`${o.name} не дождался и отменил заказ`, "bad");
+        this.cancelRide();
+        return;
+      }
+      if (stopped && !this.navStation && reached(o.pickup)) {
+        r.phase = "boarding";
+        r.timer = 0;
+        if (this.passenger) {
+          this.passenger.pose = "walk";
+          this.passenger.once = true;
+          this.passenger.path = [{ x: this.passenger.x, z: this.passenger.z }, { x: pl.x, z: pl.z }];
+          this.passenger.seg = 1;
+          this.passenger.speed = 6;
+        }
+      }
+    } else if (r.phase === "boarding" || r.phase === "leaving") {
+      r.timer += dt;
+      pl.vx *= 0.8;
+      pl.vz *= 0.8;
+      if (r.timer > 1.5) {
+        this.audio.play("door");
+        if (r.phase === "leaving") {
+          const left = this.passenger;
+          this.passenger = null;
+          if (left) setTimeout(() => this.crowd.remove([left]), 5000);
+          this.finishRide();
+        } else {
+          r.phase = "riding";
+          r.elapsed = 0;
+          this.removePassenger();
+          this.chat.board(o, this.weather, this.hour);
+          this.seenEvents.clear();
+          this.toast(`${o.name} в машине. Маршрут: ${o.dropoff.name}`, "info");
+          this.resetRoute();
+        }
+      }
+    } else {
+      r.elapsed += dt;
+      r.clean += dt * (Math.abs(pl.speed) > 4 ? 1 : 0);
+      if (r.clean > 11) {
+        r.clean = 0;
+        r.score = Math.min(5, r.score + 0.1);
+        this.chat.react("smooth");
+      }
+      if (r.elapsed > o.eta && !r.log.late) {
+        this.penalize("late", "Опоздание", o.type === "hurry" ? 0.8 : 0.3);
+        this.chat.react("late");
+      }
+      if (stopped && !this.navStation && reached(o.dropoff)) {
+        r.phase = "leaving";
+        r.timer = 0;
+        const curb = this.curbPoint(o.dropoff);
+        this.passenger = person(pl.x, pl.z, { pose: "walk", color: 0xffb020, scale: 1.12, path: [{ x: pl.x, z: pl.z }, curb], seg: 1, speed: 4, once: true });
+        this.crowd.add(this.passenger);
+      }
+    }
+  }
+
+  // ---------- Ручное вождение ----------
   private drive(dt: number) {
     const pl = this.player;
     const def = this.carDef;
@@ -527,7 +748,6 @@ export class Game {
     const back = k("KeyS", "ArrowDown");
     const steerIn = (k("KeyA", "ArrowLeft") ? 1 : 0) - (k("KeyD", "ArrowRight") ? 1 : 0);
     const hand = k("Space");
-    // плавные педали: короткое нажатие — мягкое действие
     this.pedal.gas = gas ? Math.min(1, this.pedal.gas + dt * 1.8) : 0;
     this.pedal.brake = back ? Math.min(1, this.pedal.brake + dt * 1.6) : 0;
     this.pedal.steer += (steerIn - this.pedal.steer) * Math.min(1, dt * 9);
@@ -538,59 +758,67 @@ export class Game {
     let vl = pl.vx * fz - pl.vz * fx;
     const prevVf = vf;
 
-    const grip = 1 - (1 - WEATHER[this.weather].grip) * 0.85;
+    const grip = 1 - (1 - WEATHER[this.weather].grip) * 0.8;
     const power = this.save.fuel > 0 ? 1 : 0;
-    const maxV = this.save.health > 5 ? def.maxSpeed : 6;
-    const accel = def.accel * (1 + up.engine * 0.1) * (0.55 + grip * 0.45);
+    const pr = project(pl);
+    const kind = EDGES[pr.edge].kind;
+    const inPad = pl.x > STATION_PAD.x0 && pl.x < STATION_PAD.x1 && pl.z > STATION_PAD.z0 && pl.z < STATION_PAD.z1;
+    const offroad = !inPad && pr.dist > (kind === "street" ? ROAD_HALF + 0.8 : 3.8);
+    let maxV = this.save.health > 5 ? def.maxSpeed : 6;
+    if (offroad) maxV = Math.min(maxV, 11);
+    const accel = def.accel * (1 + up.engine * 0.1) * (0.6 + grip * 0.4);
     const brake = def.brake * (1 + up.brakes * 0.12) * grip;
     let braking = 0;
     if (gas) {
-      if (vf < -0.5) braking = brake * this.pedal.gas;
+      if (vf < -0.5) braking = brake * 0.7;
       else if (vf < maxV) vf += accel * this.pedal.gas * power * (1 - (vf / maxV) * 0.55) * dt;
+      else vf -= 6 * dt;
     }
     if (back) {
-      if (vf > 0.5) braking = brake * (0.3 + 0.7 * this.pedal.brake);
+      if (vf > 0.5) braking = brake * (0.3 + 0.45 * this.pedal.brake);
       else if (vf > -6) vf -= accel * 0.6 * this.pedal.brake * power * dt;
     }
     if (hand) braking = Math.max(braking, brake * 0.9);
-    const drag = (gas || back ? 0.25 : 2) + Math.abs(vf) * 0.04;
+    const drag = (gas || back ? 0.25 : 2.2) + Math.abs(vf) * 0.04;
     const dec = (braking + drag) * dt;
     vf = Math.abs(vf) <= dec ? 0 : vf - Math.sign(vf) * dec;
 
-    // руление
     const turn = 2.5 / (1 + Math.abs(vf) / 22);
     let yaw = this.pedal.steer * turn * THREE.MathUtils.clamp(vf / 5.5, -1, 1) * (hand ? 1.3 : 1);
-    // помощь удержания прямой
-    if (!steerIn && Math.abs(vf) > 1) {
-      const snap = Math.round(pl.h / (Math.PI / 2)) * (Math.PI / 2);
-      const diff = snap - pl.h;
-      if (Math.abs(diff) < 0.3) yaw += diff * 2.2 * Math.min(1, Math.abs(vf) / 6);
+    // помощь: выравнивание по дороге, когда руль отпущен
+    if (!steerIn && Math.abs(vf) > 1 && pr.dist < 7) {
+      const road = Math.atan2(pr.dx, pr.dz);
+      let diff = Math.atan2(Math.sin(road - pl.h), Math.cos(road - pl.h));
+      if (Math.abs(diff) > Math.PI / 2) diff = Math.atan2(Math.sin(diff + Math.PI), Math.cos(diff + Math.PI));
+      if (Math.abs(diff) < 0.35) yaw += diff * 2.4 * Math.min(1, Math.abs(vf) / 6);
     }
     pl.h += yaw * dt;
-
-    // боковое скольжение
-    const lateralGrip = def.grip * grip * (hand ? 0.25 : 1);
-    vl *= Math.exp(-lateralGrip * dt);
+    vl *= Math.exp(-def.grip * grip * (hand ? 0.25 : 1) * dt);
     const nfx = Math.sin(pl.h);
     const nfz = Math.cos(pl.h);
     pl.vx = nfx * vf + nfz * vl;
     pl.vz = nfz * vf - nfx * vl;
-    // часть скорости следует за носом машины
     const prevX = pl.x;
     const prevZ = pl.z;
     pl.x += pl.vx * dt;
     pl.z += pl.vz * dt;
     pl.speed = vf;
-
-    const dist = Math.abs(vf) * dt;
-    this.save.fuel = Math.max(0, this.save.fuel - dist * def.fuel * (1 - up.tank * 0.18));
+    this.save.fuel = Math.max(0, this.save.fuel - Math.abs(vf) * dt * def.fuel * (1 - up.tank * 0.18));
 
     this.collide();
-    this.judge(dt, prevX, prevZ, vf, prevVf, braking, yaw, hand, grip);
+    this.judge(dt, prevX, prevZ, vf, prevVf, braking, yaw, hand, offroad);
+    this.visual(dt, yaw, braking, gas);
+  }
 
-    // визуал
-    this.car.group.position.set(pl.x, ROAD_Y, pl.z);
-    this.car.group.rotation.y = pl.h;
+  private visual(dt: number, yaw: number, braking: number, gas: boolean) {
+    const pl = this.player;
+    const vf = pl.speed;
+    const fx = Math.sin(pl.h);
+    const fz = Math.cos(pl.h);
+    const y = height(pl.x, pl.z);
+    const slope = Math.atan2(height(pl.x + fx * 1.6, pl.z + fz * 1.6) - height(pl.x - fx * 1.6, pl.z - fz * 1.6), 3.2);
+    this.car.group.position.set(pl.x, y + 0.02, pl.z);
+    this.car.group.rotation.set(-slope, pl.h, 0, "YXZ");
     const roll = THREE.MathUtils.clamp(-yaw * vf * 0.006, -0.09, 0.09);
     const pitch = THREE.MathUtils.clamp(braking * 0.004 * Math.sign(vf) - (gas ? this.pedal.gas * 0.025 : 0), -0.06, 0.07);
     this.car.body.rotation.z += (roll - this.car.body.rotation.z) * Math.min(1, dt * 8);
@@ -598,54 +826,43 @@ export class Game {
     for (const w of this.car.wheels) w.rotation.x += (vf * dt) / 0.33;
     for (const f of this.car.front) f.rotation.y = this.pedal.steer * 0.45;
     this.tailMat.color.set(braking > 0 ? 0xff2222 : this.env.night > 0.5 ? 0xaa1a1a : 0x661111);
-    this.audio.update(vf, this.pedal.gas * power, this.weather === "storm" ? 1.5 : this.weather === "rain" ? 1 : 0);
+    this.audio.update(vf, this.pedal.gas, this.weather === "storm" ? 1.5 : this.weather === "rain" ? 1 : 0);
   }
 
-  private impact(speed: number, what: "crash" | "curb") {
-    if (speed < 1.5 || this.cooldown[what]) return;
-    this.cooldown[what] = 1.2;
-    const dmg = (speed - 1) * (what === "crash" ? 1.6 : 0.7);
-    this.save.health = Math.max(0, this.save.health - dmg);
+  private impact(speed: number, what: "car" | "wall") {
+    if (speed < 2 || this.cooldown[what]) return;
+    this.cooldown[what] = what === "car" ? 2.5 : 3.5;
+    this.save.health = Math.max(0, this.save.health - (speed - 1.5) * (what === "car" ? 1.3 : 0.6));
     this.audio.play("crash");
-    const amt = THREE.MathUtils.clamp(speed * (what === "crash" ? 0.11 : 0.05), 0.2, 1.6);
-    this.penalize(what, what === "crash" ? "Столкновение" : "Удар о бордюр", amt, "safety");
+    if (what === "car") {
+      this.penalize("car", "Столкновение", speed > 10 ? 0.8 : 0.4);
+      this.chat.react("crash");
+    } else if (speed > 4) {
+      this.penalize("wall", "Удар о препятствие", 0.2, 0.6);
+      this.chat.react("bump");
+    }
+  }
+
+  private resolve(nx: number, nz: number, push: number, what: "wall" | null) {
+    const pl = this.player;
+    pl.x += nx * push;
+    pl.z += nz * push;
+    const vn = pl.vx * nx + pl.vz * nz;
+    if (vn < 0) {
+      if (what) this.impact(-vn, what);
+      pl.vx = (pl.vx - nx * vn * 1.2) * 0.98;
+      pl.vz = (pl.vz - nz * vn * 1.2) * 0.98;
+    }
   }
 
   private collide() {
     const pl = this.player;
     const R = 1.05;
     for (const off of [1.25, -1.25]) {
-      const fx = Math.sin(pl.h);
-      const fz = Math.cos(pl.h);
-      const cx = pl.x + fx * off;
-      const cz = pl.z + fz * off;
-      let nx = 0;
-      let nz = 0;
-      let push = 0;
-      for (const b of BLOCKS) {
-        if (cx < b.x0 - R || cx > b.x1 + R || cz < b.z0 - R || cz > b.z1 + R) continue;
-        const qx = THREE.MathUtils.clamp(cx, b.x0, b.x1);
-        const qz = THREE.MathUtils.clamp(cz, b.z0, b.z1);
-        const d = Math.hypot(cx - qx, cz - qz);
-        if (d > 0 && d < R) {
-          nx = (cx - qx) / d;
-          nz = (cz - qz) / d;
-          push = R - d;
-        } else if (d === 0) {
-          const opts = [[cx - b.x0, -1, 0], [b.x1 - cx, 1, 0], [cz - b.z0, 0, -1], [b.z1 - cz, 0, 1]].sort((a, c) => a[0] - c[0]);
-          [, nx, nz] = opts[0];
-          push = opts[0][0] + R;
-        }
-      }
-      if (push > 0) {
-        this.resolve(nx, nz, push, "curb");
-      }
-      if (cx > OUTER - R) this.resolve(-1, 0, cx - (OUTER - R), "curb");
-      if (cx < -OUTER + R) this.resolve(1, 0, -OUTER + R - cx, "curb");
-      if (cz > OUTER - R) this.resolve(0, -1, cz - (OUTER - R), "curb");
-      if (cz < -OUTER + R) this.resolve(0, 1, -OUTER + R - cz, "curb");
-
-      // другие машины
+      const cx = pl.x + Math.sin(pl.h) * off;
+      const cz = pl.z + Math.cos(pl.h) * off;
+      const hit = this.city.world.hit(cx, cz, R);
+      if (hit) this.resolve(hit.nx, hit.nz, hit.push, "wall");
       for (const c of this.traffic.cars) {
         if (Math.abs(c.x - pl.x) > 8 || Math.abs(c.z - pl.z) > 8) continue;
         for (const co of [1.25, -1.25]) {
@@ -656,177 +873,295 @@ export class Game {
             const ux = (cx - ox) / d;
             const uz = (cz - oz) / d;
             const rel = -((pl.vx - Math.sin(c.heading) * c.speed) * ux + (pl.vz - Math.cos(c.heading) * c.speed) * uz);
-            this.impact(rel, "crash");
-            if (rel > 1.5) c.stun = 1.8;
+            // удар в стоящего игрока — не его вина
+            if (Math.abs(pl.speed) > 1.5) this.impact(rel, "car");
+            if (rel > 1.5) c.stun = 1.5;
             this.resolve(ux, uz, R * 2 - d, null);
           }
         }
       }
     }
+    if (this.traffic.trainHits(pl.x, pl.z)) {
+      const side = pl.x < RAIL_X ? -1 : 1;
+      pl.x = RAIL_X + side * 4.2;
+      pl.vx = side * 8;
+      this.impact(14, "car");
+    }
     // пешеходы
-    for (const p of this.traffic.peds) {
-      const q = this.traffic.pedPos(p);
-      const dx = q.x - pl.x;
-      const dz = q.z - pl.z;
-      const fx = Math.sin(pl.h);
-      const fz = Math.cos(pl.h);
-      if (Math.abs(dx * fx + dz * fz) < 2.7 && Math.abs(dx * fz - dz * fx) < 1.4 && Math.abs(pl.speed) > 1 && p.scare <= 0) {
-        p.scare = 2.4;
-        p.pause = 2.4;
-        this.audio.play("crash");
-        this.penalize("ped", "Сбил пешехода!", 2.5, "safety");
-        this.save.money -= 800;
-        this.toast("Штраф за пешехода: −800 ₽", "bad");
-        pl.vx *= 0.2;
-        pl.vz *= 0.2;
+    const fx = Math.sin(pl.h);
+    const fz = Math.cos(pl.h);
+    if (Math.abs(pl.speed) > 3)
+      for (const p of this.crowd.people) {
+        const dx = p.x - pl.x;
+        const dz = p.z - pl.z;
+        if (Math.abs(dx) > 4 || Math.abs(dz) > 4 || p.scare > 0 || p === this.passenger) continue;
+        if (Math.abs(dx * fx + dz * fz) < 2.4 && Math.abs(dx * fz - dz * fx) < 1.2) {
+          p.scare = 2.4;
+          p.wait = 2.4;
+          p.x += (dx * fz - dz * fx > 0 ? fz : -fz) * 1.2;
+          p.z += (dx * fz - dz * fx > 0 ? -fx : fx) * 1.2;
+          this.audio.play("crash");
+          this.penalize("ped", "Задели пешехода", 1);
+          this.chat.react("ped");
+          this.save.money -= 500;
+          this.toast("Штраф за пешехода: −500 ₽", "bad");
+          pl.vx *= 0.2;
+          pl.vz *= 0.2;
+        }
       }
-    }
   }
 
-  private resolve(nx: number, nz: number, push: number, what: "curb" | null) {
-    const pl = this.player;
-    pl.x += nx * push;
-    pl.z += nz * push;
-    const vn = pl.vx * nx + pl.vz * nz;
-    if (vn < 0) {
-      if (what) this.impact(-vn, what);
-      pl.vx -= nx * vn * 1.25;
-      pl.vz -= nz * vn * 1.25;
-      pl.vx *= 0.97;
-      pl.vz *= 0.97;
-    }
-  }
-
-  private judge(dt: number, px: number, pz: number, vf: number, prevVf: number, braking: number, yaw: number, hand: boolean, grip: number) {
+  private judge(dt: number, px: number, pz: number, vf: number, prevVf: number, braking: number, yaw: number, hand: boolean, offroad: boolean) {
     const pl = this.player;
     const v = Math.abs(vf);
     const soft = 1 + this.carDef.comfort * 0.5 + this.save.upgrades.suspension * 0.12;
+    const speedCare = this.ride ? PAX[this.ride.order.type].speed : 1;
 
-    // превышение: лимит 60, в плохую погоду комфортно 45
-    const limit = grip < 0.75 ? 12.8 : 17.2;
-    if (v > limit) {
-      this.accum.speed += dt;
-      if (this.accum.speed > 1.8) {
-        this.accum.speed = 0;
-        this.penalize("speed", grip < 0.75 ? "Гонка по скользкой дороге" : "Превышение скорости", 0.2, "speed");
-        if (v > 21 && !this.cooldown.camera) {
-          this.cooldown.camera = 15;
-          this.save.money -= 250;
-          this.toast("📸 Камера: превышение, −250 ₽", "bad");
+    if (v > 18.5 && speedCare > 0.5) {
+      this.timers.speed += dt;
+      if (this.timers.speed > 4) {
+        this.timers.speed = 0;
+        this.penalize("speed", "Превышение скорости", 0.1 * Math.min(1.5, speedCare), 0.5);
+        this.chat.react("speed");
+        if (v > 23 && !this.cooldown.camera) {
+          this.cooldown.camera = 25;
+          this.save.money -= 200;
+          this.toast("Камера: превышение, −200 ₽", "bad");
         }
       }
-    } else this.accum.speed = Math.max(0, this.accum.speed - dt);
+    } else this.timers.speed = Math.max(0, this.timers.speed - dt);
 
-    // резкое торможение и повороты
-    if (braking > 12.5 * soft && v > 7 && !this.cooldown.brake && vf < prevVf) {
-      this.cooldown.brake = 2.5;
-      this.penalize("brake", hand ? "Ручник на ходу" : "Резкое торможение", hand ? 0.35 : 0.2, "comfort");
-    }
-    if (Math.abs(vf * yaw) > 14 * soft && !this.cooldown.turn) {
-      this.cooldown.turn = 2.5;
-      this.penalize("turn", "Резкий поворот", 0.2, "comfort");
+    const harshBrake = (hand ? v > 9 : braking > 12.2 * soft && v > 11) && vf < prevVf;
+    const harshTurn = Math.abs(vf * yaw) > 17 * soft;
+    if ((harshBrake || harshTurn) && !this.cooldown.harsh && this.ride?.phase === "riding") {
+      this.cooldown.harsh = 7;
+      this.penalize("harsh", "Резкий манёвр", 0.1 * this.comfortFactor(), 0.5);
+      this.chat.react(harshBrake ? "brake" : "turn");
     }
 
-    // красный свет
-    for (const horizontal of [true, false]) {
-      const ni = Math.round((pl.x + HALF) / SPAN);
-      const nj = Math.round((pl.z + HALF) / SPAN);
-      if (ni < 0 || nj < 0 || ni >= NODES || nj >= NODES || !hasLight(ni, nj)) break;
-      const now = horizontal ? Math.abs(pl.x - nodePos(ni)) : Math.abs(pl.z - nodePos(nj));
-      const before = horizontal ? Math.abs(px - nodePos(ni)) : Math.abs(pz - nodePos(nj));
-      const cross = horizontal ? Math.abs(pl.z - nodePos(nj)) : Math.abs(pl.x - nodePos(ni));
-      if (before > 5 && now <= 5 && cross < 5 && v > 2 && lightState(this.time, ni, nj, horizontal) === "r" && !this.cooldown.red) {
-        this.cooldown.red = 3;
-        this.audio.play("bad");
-        this.penalize("red", "Проезд на красный", 0.7, "safety");
-        this.save.money -= 300;
-        this.toast("📸 Камера: красный свет, −300 ₽", "bad");
-      }
+    const pr = project(pl);
+    const e = EDGES[pr.edge];
+    let wrongSide = false;
+    if (e.kind === "street" && pr.dist < ROAD_HALF && pr.s > 10 && pr.s < e.len - 10 && v > 5) {
+      const dir = vf >= 0 === Math.sin(pl.h) * pr.dx + Math.cos(pl.h) * pr.dz >= 0 ? 1 : -1;
+      const p = pointOn(e, pr.s);
+      wrongSide = (pl.x - p.x) * -pr.dz * dir + (pl.z - p.z) * pr.dx * dir < -1;
+    }
+    this.timers.oncoming = wrongSide ? this.timers.oncoming + dt : 0;
+    if (this.timers.oncoming > 2.5) {
+      this.timers.oncoming = -3;
+      this.penalize("oncoming", "Встречная полоса", 0.2, 0.6);
+      this.chat.react("oncoming");
     }
 
-    // встречная полоса
+    this.timers.offroad = offroad && v > 4 ? this.timers.offroad + dt : Math.min(0, this.timers.offroad + dt);
+    if (this.timers.offroad > 2) {
+      this.timers.offroad = -5;
+      this.penalize("offroad", "Езда вне дороги", 0.15, 0.45);
+      this.chat.react("offroad");
+    }
+
+    // проезд на красный: пересечение стоп-линии при красном сигнале
     const fx = Math.sin(pl.h);
     const fz = Math.cos(pl.h);
-    const horizontal = Math.abs(fx) > 0.9;
-    let oncoming = false;
-    if (v > 4 && (horizontal || Math.abs(fz) > 0.9)) {
-      const along = horizontal ? pl.x : pl.z;
-      const across = horizontal ? pl.z : pl.x;
-      const line = nodePos(Math.round((across + HALF) / SPAN));
-      const cross = nodePos(Math.round((along + HALF) / SPAN));
-      const dir = Math.sign(vf);
-      const off = horizontal ? (pl.z - line) * Math.sign(fx) * dir : (pl.x - line) * -Math.sign(fz) * dir;
-      if (Math.abs(across - line) < 5 && Math.abs(along - cross) > 7 && off < -0.7) oncoming = true;
-    }
-    if (oncoming) {
-      this.accum.oncoming += dt;
-      if (this.accum.oncoming > 1.3) {
-        this.accum.oncoming = 0;
-        this.penalize("lane", "Езда по встречной", 0.25, "safety");
-      }
-    } else this.accum.oncoming = Math.max(0, this.accum.oncoming - dt);
-  }
-
-  private updateRide(dt: number) {
-    const r = this.ride;
-    const pl = this.player;
-    if (!r) return;
-    const o = r.order;
-    const stopped = Math.abs(pl.speed) < 1;
-    if (r.phase === "toPickup") {
-      r.elapsed += dt;
-      const patience = r.distStart / 8 + 15;
-      if (r.elapsed > patience && !r.log.wait) {
-        r.log.wait = { text: "Долгая подача", delta: 0.4 };
-        r.score -= 0.4;
-        this.toast("−0.4★ Клиент заждался", "bad");
-      }
-      if (r.elapsed > patience * 2.5) {
-        this.toast(`${o.name} отменил заказ`, "bad");
-        this.cancelRide();
-        return;
-      }
-      if (stopped && Math.hypot(pl.x - o.pickup.x, pl.z - o.pickup.z) < 6.5) {
-        r.phase = "boarding";
-        r.timer = 0;
-      }
-    } else if (r.phase === "boarding" || r.phase === "leaving") {
-      const leaving = r.phase === "leaving";
-      r.timer += dt;
-      pl.vx *= 0.8;
-      pl.vz *= 0.8;
-      if (this.passenger) {
-        const curb = this.curbPoint(leaving ? o.dropoff : o.pickup);
-        const t = Math.min(1, r.timer / 1.3);
-        const a = leaving ? { x: pl.x, z: pl.z } : curb;
-        const b = leaving ? curb : { x: pl.x, z: pl.z };
-        this.passenger.visible = true;
-        this.passenger.position.set(a.x + (b.x - a.x) * t, 0.5 + Math.abs(Math.sin(t * 12)) * 0.2, a.z + (b.z - a.z) * t);
-      }
-      if (r.timer > 1.4) {
-        this.audio.play("door");
-        if (leaving) {
-          const left = this.passenger;
-          this.passenger = null;
-          if (left) setTimeout(() => this.scene.remove(left), 2500);
-          this.finishRide();
-        } else {
-          r.phase = "riding";
-          r.elapsed = 0;
-          if (this.passenger) this.passenger.visible = false;
-          this.say(PAX[o.type].note);
-          this.toast(`${o.name} в машине. Везём: ${o.dropoff.name}`, "info");
-          this.routeT = 0;
+    const dx = pl.x - px;
+    const dz = pl.z - pz;
+    const alongX = Math.abs(dx) > Math.abs(dz);
+    const d = alongX ? { x: Math.sign(dx), z: 0 } : { x: 0, z: Math.sign(dz) };
+    if (vf < 2) return;
+    for (const n of NODES) {
+      if (!n.signal || Math.abs(n.x - pl.x) > 16 || Math.abs(n.z - pl.z) > 16) continue;
+      const now = (pl.x + fx * 1.6 - n.x) * d.x + (pl.z + fz * 1.6 - n.z) * d.z;
+      const before = (px + fx * 1.6 - n.x) * d.x + (pz + fz * 1.6 - n.z) * d.z;
+      const lat = (pl.x - n.x) * -d.z + (pl.z - n.z) * d.x;
+      if (before < -8 && now >= -8 && Math.abs(lat) < ROAD_HALF) {
+        const l = lightState(this.time, n.id, alongX);
+        if (l.s === "r" && l.since > 0.6 && !this.cooldown.red) {
+          this.cooldown.red = 4;
+          this.save.money -= 200;
+          this.toast("Красный свет: штраф −200 ₽", "bad");
+          this.penalize("red", "Проезд на красный", 0.4);
+          this.chat.react("red");
         }
       }
-    } else if (r.phase === "riding") {
-      r.elapsed += dt;
-      if (r.elapsed > o.eta) this.penalize("late", "Опоздание", 0.018 * dt, "time", false);
-      if (stopped && Math.hypot(pl.x - o.dropoff.x, pl.z - o.dropoff.z) < 6.5) {
-        r.phase = "leaving";
-        r.timer = 0;
+    }
+  }
+
+  // ---------- Режим «только повороты» ----------
+  private laneEnd(leg: Leg, fromS: number) {
+    const e = EDGES[leg.edge];
+    const end = e.len - trimAt(endNode(leg));
+    return lanePoints(leg, Math.min(fromS, e.len - 1), Math.max(end, Math.min(fromS, e.len - 1) + 0.1));
+  }
+
+  private junction(a: Auto) {
+    const n = NODES[endNode(a.leg)];
+    const tIn = legTangent(a.leg, false);
+    a.options = {};
+    a.single = null;
+    a.chosen = null;
+    const cands: { leg: Leg; ang: number }[] = n.edges
+      .filter((id) => id !== a.leg.edge)
+      .map((id) => {
+        const leg: Leg = { edge: id, dir: EDGES[id].a === n.id ? 1 : -1 };
+        return { leg, ang: turnAngle(tIn, legTangent(leg, true)) };
+      });
+    if (!cands.length) a.single = { edge: a.leg.edge, dir: -a.leg.dir as 1 | -1 };
+    else if (cands.length === 1) a.single = cands[0].leg;
+    else {
+      const best: Partial<Record<TurnKind, number>> = {};
+      for (const c of cands) {
+        const kind: TurnKind = Math.abs(c.ang) < 0.6 ? "straight" : c.ang > 0 ? "right" : "left";
+        const off = Math.abs(Math.abs(c.ang) - (kind === "straight" ? 0 : Math.PI / 2));
+        if (best[kind] === undefined || off < best[kind]!) {
+          best[kind] = off;
+          a.options[kind] = c.leg;
+        }
       }
     }
+  }
+
+  private startAuto(): Auto {
+    const pl = this.player;
+    let { edge, s, dir } = headingDir(pl, pl.h);
+    // стоя на месте, разворачиваемся к цели
+    const t = this.target;
+    if (t && Math.abs(pl.speed) < 1) dir = findRoute(pl, pl.h, t).legs[0].dir;
+    const leg: Leg = { edge, dir };
+    const e = EDGES[edge];
+    const s0 = dir > 0 ? s : e.len - s;
+    const ahead = Math.min(s0 + 9, e.len - 1);
+    const lane = this.laneEnd(leg, ahead);
+    const path = new Path([{ x: pl.x, z: pl.z }, ...lane]);
+    const a: Auto = { leg, path, connectorLen: path.lens[1], s0: ahead, options: {}, single: null, chosen: null, blocked: 0, ghost: 0, waiting: false };
+    this.junction(a);
+    return a;
+  }
+
+  /** где машина на текущем участке (по ходу движения) */
+  private autoS(a: Auto) {
+    return a.path.d < a.connectorLen ? a.s0 - (a.connectorLen - a.path.d) : a.s0 + (a.path.d - a.connectorLen);
+  }
+
+  private autoFrom(a: Auto) {
+    const e = EDGES[a.leg.edge];
+    const s = Math.max(0.5, Math.min(e.len - 0.5, a.leg.dir > 0 ? this.autoS(a) : e.len - this.autoS(a)));
+    const p = pointOn(e, s);
+    return { p: { x: p.x, z: p.z }, h: Math.atan2(p.dx * a.leg.dir, p.dz * a.leg.dir) };
+  }
+
+  private autopilot(dt: number) {
+    const pl = this.player;
+    const a = (this.auto ??= this.startAuto());
+    const t = this.target;
+    const riding = this.ride?.phase;
+    let want = t && riding !== "boarding" && riding !== "leaving" && this.save.fuel > 0 ? 13.5 : 0;
+    const left = a.path.len - a.path.d;
+    const nodeId = endNode(a.leg);
+    const stopAt = (d: number, dec = 6) => (want = Math.min(want, d <= 0.3 ? 0 : Math.sqrt(2 * dec * d)));
+    if (a.path.d < a.connectorLen) want = Math.min(want, 8);
+
+    // цель на текущем участке
+    let arriving = false;
+    if (t && t.edge === a.leg.edge) {
+      const e = EDGES[a.leg.edge];
+      const goal = a.leg.dir > 0 ? t.s : e.len - t.s;
+      const d = goal - this.autoS(a);
+      if (d > -5) {
+        stopAt(Math.max(0, d - 0.3), 5);
+        arriving = true;
+      }
+    }
+
+    const chosen = a.single ?? (a.chosen ? a.options[a.chosen]! : a.options.straight);
+    a.waiting = false;
+    if (!arriving) {
+      const next = chosen;
+      if (!next) {
+        stopAt(left - 0.3);
+        a.waiting = left < 4;
+      } else if (Math.abs(turnAngle(legTangent(a.leg, false), legTangent(next, true))) > 0.6 && left < 16) want = Math.min(want, 7 + left * 0.3);
+      if (NODES[nodeId].signal) {
+        const l = lightState(this.time, nodeId, Math.abs(legTangent(a.leg, false).x) > 0.5);
+        if (l.s !== "g" && left > 1 && !(l.s === "y" && left < 7)) stopAt(left - 1.6);
+      }
+    }
+
+    // препятствия впереди
+    a.ghost = Math.max(0, a.ghost - dt);
+    const fx = Math.sin(pl.h);
+    const fz = Math.cos(pl.h);
+    let blocked = false;
+    const check = (o: { x: number; z: number }, reach: number) => {
+      const dx = o.x - pl.x;
+      const dz = o.z - pl.z;
+      if (Math.abs(dx) > reach || Math.abs(dz) > reach) return;
+      const ahead = dx * fx + dz * fz;
+      if (ahead > 0.5 && ahead < reach && Math.abs(dx * fz - dz * fx) < 1.9) {
+        want = Math.min(want, ahead < 6.8 ? 0 : (ahead - 6.8) * 1.6);
+        blocked = true;
+      }
+    };
+    if (!a.ghost) {
+      for (const c of this.traffic.cars) check(c, 15);
+      for (const p of this.peopleOnRoad()) check(p, 12);
+    }
+    const cross = this.traffic.crossingAhead(pl.x, pl.z, pl.h);
+    if (cross < 22) stopAt(cross);
+    a.blocked = blocked && Math.abs(pl.speed) < 0.5 ? a.blocked + dt : 0;
+    if (a.blocked > 6) {
+      a.ghost = 2.5;
+      a.blocked = 0;
+    }
+
+    pl.speed += Math.max(-11 * dt, Math.min(5 * dt, want - pl.speed));
+    if (pl.speed < 0.3 && want === 0) pl.speed = 0;
+    const move = Math.max(0, pl.speed) * dt;
+    a.path.d += move;
+    this.save.fuel = Math.max(0, this.save.fuel - move * this.carDef.fuel * (1 - this.save.upgrades.tank * 0.18));
+
+    if (a.path.d >= a.path.len - 0.4 && chosen && !arriving) {
+      // перекрёсток пройден: выезжаем на следующий участок
+      const rec = this.route?.legs[1];
+      if (a.chosen && rec && rec.edge === chosen.edge && this.ride) this.ride.goodTurns++;
+      const lane = this.laneEnd(chosen, Math.min(EDGES[chosen.edge].len / 2, trimAt(endNode(a.leg))));
+      const from = a.path.at(a.path.len);
+      const bend = connector(from, legTangent(a.leg, false), lane[0], legTangent(chosen, true));
+      a.path = new Path([from, ...bend, ...lane]);
+      a.connectorLen = a.path.lens[bend.length + 1];
+      a.s0 = Math.min(EDGES[chosen.edge].len / 2, trimAt(endNode(a.leg)));
+      a.leg = chosen;
+      this.junction(a);
+      this.routeT = 0;
+    } else a.path.d = Math.min(a.path.d, a.path.len);
+
+    const p = a.path.at(a.path.d);
+    const diff = Math.atan2(Math.sin(p.h - pl.h), Math.cos(p.h - pl.h));
+    const yaw = move > 0 ? diff * Math.min(1, dt * 10) : 0;
+    pl.h += yaw;
+    pl.x = p.x;
+    pl.z = p.z;
+    pl.vx = Math.sin(pl.h) * pl.speed;
+    pl.vz = Math.cos(pl.h) * pl.speed;
+    this.pedal.steer = THREE.MathUtils.clamp(diff * 2, -1, 1);
+    this.pedal.gas = want > pl.speed ? 0.4 : 0;
+    this.visual(dt, yaw / Math.max(dt, 0.001), want < pl.speed - 0.5 ? 3 : 0, false);
+
+    // подсказка поворота
+    const kinds = (["left", "straight", "right"] as TurnKind[]).filter((k) => a.options[k]);
+    const dist = a.path.len - a.path.d;
+    if (t && !arriving && !a.single && kinds.length && dist < 55) {
+      const rec = this.route?.legs[1];
+      const recommended = kinds.find((k) => a.options[k]!.edge === rec?.edge) ?? null;
+      this.turnPrompt = { options: kinds, recommended, chosen: a.chosen, dist, waiting: a.waiting };
+    } else this.turnPrompt = null;
+  }
+
+  // ---------- Мир ----------
+  private peopleOnRoad() {
+    return this.crowd.people.filter(
+      (p) => p.pose === "cross" && p.path && Math.hypot(p.x - p.path[0].x, p.z - p.path[0].z) > 1.3 && Math.hypot(p.x - p.path[1].x, p.z - p.path[1].z) > 1.3,
+    );
   }
 
   private updateWorld(dt: number) {
@@ -839,10 +1174,14 @@ export class Game {
       const list = (Object.keys(WEATHER) as WeatherId[]).filter((w) => w !== this.weather);
       let r = Math.random() * list.reduce((a, w) => a + WEATHER[w].weight, 0);
       this.forecast = list.find((w) => (r -= WEATHER[w].weight) <= 0) ?? "clear";
-      this.weatherLeft = 90 + Math.random() * 150;
-      this.toast(`${WEATHER[this.weather].icon} Погода: ${WEATHER[this.weather].label}. Тариф ×${WEATHER[this.weather].price}`, "info");
+      this.weatherLeft = 90 + Math.random() * 130;
     }
-    // доход автопарка
+    if (this.weather !== this.lastWeather) {
+      this.lastWeather = this.weather;
+      const w = WEATHER[this.weather];
+      this.toast(`${w.icon} ${w.label}. Тариф ×${w.price}`, "info");
+      if (this.ride?.phase === "riding" && this.weather !== "cloudy") this.chat.react(this.weather);
+    }
     const income = s.drivers.reduce((a, d) => a + driverIncome(d) * timeInfo(this.hour).mult * WEATHER[this.weather].price, 0);
     this.accum.income += (income * gameMin) / 60;
     this.accum.incomeMin += gameMin;
@@ -852,7 +1191,7 @@ export class Game {
         const total = s.drivers.reduce((a, d) => a + driverIncome(d), 0);
         s.drivers.forEach((d) => (d.earned += Math.round((got * driverIncome(d)) / total)));
         s.money += got;
-        this.toast(`🚕 Автопарк заработал +${got} ₽`, "good");
+        this.toast(`Автопарк заработал +${got} ₽`, "good");
       }
       this.accum.income = 0;
       this.accum.incomeMin = 0;
@@ -862,8 +1201,26 @@ export class Game {
       const cost = LICENSE_DAILY + s.drivers.length * DRIVER_DAILY;
       s.money -= cost;
       s.day++;
-      this.toast(`📅 День ${s.day}. Расходы за сутки: −${cost} ₽`, "info");
+      this.toast(`День ${s.day}. Расходы за сутки: −${cost} ₽`, "info");
     }
+  }
+
+  /** Реплики пассажира про то, что видно за окном */
+  private observe() {
+    const r = this.ride;
+    const pl = this.player;
+    if (!r || r.phase !== "riding") return;
+    const ev = this.life.nearest(pl.x, pl.z, 32);
+    if (ev && !this.seenEvents.has(ev.id)) {
+      this.seenEvents.add(ev.id);
+      this.chat.react(ev.type);
+    }
+    const i = X.findIndex((_, k) => pl.x >= X[k] && pl.x < X[k + 1]);
+    const j = Z.findIndex((_, k) => pl.z >= Z[k] && pl.z < Z[k + 1]);
+    if (i >= 0 && j >= 0 && zoneOf(i, j) === "park" && Math.abs(pl.x + 4) < 45 && Math.abs(pl.z - 118) < 50) this.chat.react("park");
+    if ((pl.z > RIVER.z0 && pl.z < RIVER.z1 && onRiverBridge(pl.x)) || (pl.x > 86 && pl.x < 98 && onCanalBridge(pl.z))) this.chat.react("bridge");
+    if (Math.abs(pl.speed) < 1 && this.traffic.crossingAhead(pl.x, pl.z, pl.h) < 14) this.chat.react("train");
+    if (this.hour >= 22 || this.hour < 4) this.chat.react("night");
   }
 
   private updateOrders(dt: number) {
@@ -873,9 +1230,17 @@ export class Game {
     if (!this.online || this.ride) return;
     this.orderT -= dt;
     if (this.orderT <= 0 && this.orders.length < 3) {
-      this.orders.push(makeOrder({ from: this.player, hour: this.hour, weather: this.weather, car: this.carDef, rating: this.rating, now: this.time }));
+      this.orders.push(
+        makeOrder({
+          from: this.player, heading: this.player.h, hour: this.hour, weather: this.weather, car: this.carDef, rating: this.rating, now: this.time,
+          demand: (p) => {
+            const ev = this.life.nearest(p.x, p.z, 55);
+            return ev ? { title: `Спрос: ${ev.title.toLowerCase()}`, mult: 1.15 } : null;
+          },
+        }),
+      );
       this.audio.play("order");
-      this.orderT = (this.rating >= 4 ? 5 : 11) + Math.random() * 6;
+      this.orderT = (this.rating >= 4 ? 5 : 10) + Math.random() * 6;
       this.emit();
     }
   }
@@ -885,39 +1250,65 @@ export class Game {
     if (this.routeT > 0) return;
     this.routeT = 0.25;
     const t = this.target;
-    this.route = t ? findRoute(this.player, this.player.h, t) : [];
-    this.routeDist = t ? routeLength(this.route) : 0;
-    this.routeGroup.clear();
-    for (let i = 1; i < this.route.length; i++) {
-      const a = this.route[i - 1];
-      const b = this.route[i];
-      const len = Math.hypot(b.x - a.x, b.z - a.z);
-      if (len < 0.5) continue;
-      const dx = (b.x - a.x) / len;
-      const dz = (b.z - a.z) / len;
-      for (let d = 2; d < len; d += 4) {
-        const m = new THREE.Mesh(this.arrowGeo, this.arrowMat);
-        m.position.set(a.x + dx * d - dz * 1.6, ROAD_Y + 0.09, a.z + dz * d + dx * 1.6);
-        m.rotation.y = Math.atan2(dx, dz);
-        this.routeGroup.add(m);
-      }
+    this.routeArrows.count = 0;
+    if (!t) {
+      this.route = null;
+      this.maneuver = null;
+      return;
     }
-  }
+    const auto = this.control === "turns" ? this.auto : null;
+    const from = auto ? this.autoFrom(auto) : { p: this.player, h: this.player.h };
+    let route = findRoute(from.p, from.h, t, !!auto);
+    // пока далеко, клиент переходит на ту сторону, откуда вы подъезжаете
+    if (t !== STATION && route.length > 32 && t.side !== route.arrive) {
+      orientSpot(t, route.arrive);
+      if (this.passenger && this.ride?.phase === "toPickup") {
+        const c = this.curbPoint(t);
+        this.passenger.x = c.x;
+        this.passenger.z = c.z;
+      }
+      route = findRoute(from.p, from.h, t, !!auto);
+    }
+    this.route = route;
+    this.maneuver = nextManeuver(route, from.p);
+    if (route.length < this.bestDist) this.bestDist = route.length;
+    else if (route.length > this.bestDist + 60) {
+      this.bestDist = route.length;
+      if (this.ride?.phase === "riding") this.chat.react("wrongway");
+    }
+    if (this.ride?.phase === "riding" && route.length < 45) this.chat.react("near");
 
-  private arrowGeo = (() => {
-    const g = new THREE.BufferGeometry();
-    const v = [0, 0, 0.9, 0.7, 0, -0.3, 0.7, 0, -0.9, 0, 0, 0.9, 0.7, 0, -0.9, 0, 0, 0.3, 0, 0, 0.9, 0, 0, 0.3, -0.7, 0, -0.9, 0, 0, 0.9, -0.7, 0, -0.9, -0.7, 0, -0.3];
-    g.setAttribute("position", new THREE.Float32BufferAttribute(v, 3));
-    return g;
-  })();
-  private arrowMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false });
+    // стрелки на асфальте
+    const d = new THREE.Object3D();
+    let n = 0;
+    let acc = 3;
+    for (let i = 1; i < route.points.length && n < 260; i++) {
+      const a = route.points[i - 1];
+      const b = route.points[i];
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      while (acc < len && n < 260) {
+        const x = a.x + ((b.x - a.x) / len) * acc;
+        const z = a.z + ((b.z - a.z) / len) * acc;
+        if (Math.hypot(x - this.player.x, z - this.player.z) > 3.5) {
+          d.position.set(x, height(x, z) + 0.22, z);
+          d.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
+          d.updateMatrix();
+          this.routeArrows.setMatrixAt(n++, d.matrix);
+        }
+        acc += 4;
+      }
+      acc -= len;
+    }
+    this.routeArrows.count = n;
+    this.routeArrows.instanceMatrix.needsUpdate = true;
+  }
 
   private loop = (now: number) => {
     this.raf = requestAnimationFrame(this.loop);
     const dt = Math.min(0.05, (now - this.last) / 1000 || 0.016);
     this.last = now;
     const playing = this.mode === "play";
-    const sim = playing ? dt : this.mode === "menu" ? dt : 0;
+    const sim = this.mode === "paused" ? 0 : dt;
     this.time += sim;
 
     if (playing) {
@@ -925,15 +1316,18 @@ export class Game {
         this.cooldown[k] -= dt;
         if (this.cooldown[k] <= 0) delete this.cooldown[k];
       }
-      this.drive(dt);
+      if (this.control === "turns") {
+        this.autopilot(dt);
+      } else this.drive(dt);
       this.updateRide(dt);
       this.updateWorld(dt);
       this.updateOrders(dt);
       this.updateRoute(dt);
+      this.observe();
+      this.chat.update(dt, { riding: this.ride?.phase === "riding", speed: Math.abs(this.player.speed), radioOn: this.audio.playing, radioChanges: this.audio.changes });
       const was = this.atStation;
-      this.atStation = Math.abs(this.player.speed) < 1 && Math.hypot(this.player.x - STATION.x, this.player.z - STATION.z) < 7;
-      if (this.atStation && !was) this.toast("⛽ Вы на АЗС — откройте «Бизнес → Сервис»", "info");
-      if (this.speechT > 0 && (this.speechT -= dt) <= 0) this.speech = "";
+      this.atStation = Math.abs(this.player.speed) < 1 && Math.hypot(this.player.x - STATION.x, this.player.z - (STATION.z - 6)) < 16;
+      if (this.atStation && !was && (this.save.fuel < 90 || this.save.health < 90)) this.toast("Вы на АЗС — откройте «Гараж»", "info");
       for (const t of this.toasts) t.ttl -= dt;
       if (this.toasts.some((t) => t.ttl <= 0)) this.toasts = this.toasts.filter((t) => t.ttl > 0);
       if ((this.saveT += dt) > 8) {
@@ -941,45 +1335,62 @@ export class Game {
         storeSave(this.save);
       }
     } else {
-      this.car.group.position.set(this.player.x, ROAD_Y, this.player.z);
+      this.car.group.position.set(this.player.x, height(this.player.x, this.player.z), this.player.z);
       this.car.group.rotation.y = this.player.h;
-    }
-    if (sim) this.traffic.update(sim, this.time, this.player, this.env.night);
-
-    // маркер цели
-    const t = this.target;
-    this.marker.visible = !!t;
-    if (t) {
-      this.marker.position.set(t.x, 0, t.z);
-      this.marker.children[0].scale.setScalar(1 + Math.sin(this.time * 4) * 0.12);
-      this.marker.children[1].position.y = 6 + Math.sin(this.time * 3) * 0.7;
-      this.marker.children[1].rotation.y = this.time * 2;
-    }
-    if (this.passenger && this.ride?.phase === "toPickup") {
-      this.passenger.position.y = 0.5 + Math.max(0, Math.sin(this.time * 6)) * 0.25;
     }
 
     // камера (изометрия)
-    const lead = this.viewSize * 0.11;
-    const goal = new THREE.Vector3(this.player.x + this.player.vx * 0.35 - lead, 0, this.player.z + this.player.vz * 0.35 - lead);
-    this.camFocus.lerp(goal, 1 - Math.exp(-dt * 4));
-    const dist = 250;
-    const dir = new THREE.Vector3(1, 0.9, 1).normalize();
+    const pl = this.player;
+    let goal: THREE.Vector3;
+    if (this.mode === "menu") {
+      const a = this.time * 0.025;
+      goal = new THREE.Vector3(-10 + Math.sin(a) * 110, 0, 10 + Math.cos(a * 1.3) * 80);
+    } else {
+      const lead = this.viewSize * 0.1;
+      goal = new THREE.Vector3(pl.x + pl.vx * 0.35 - lead, height(pl.x, pl.z), pl.z + pl.vz * 0.35 - lead);
+    }
+    this.camFocus.lerp(goal, 1 - Math.exp(-dt * (this.mode === "menu" ? 1 : 4)));
+    const dist = 260;
+    const dir = new THREE.Vector3(1, 0.92, 1).normalize();
     this.camera.position.copy(this.camFocus).addScaledVector(dir, dist);
     this.camera.lookAt(this.camFocus);
     this.camera.updateMatrixWorld();
 
-    this.env.update(sim, (this.save.minutes / 60) % 24, this.weather, this.camFocus, dist, this.time, () => this.audio.play("thunder"));
-    for (const l of this.headlights) l.intensity = this.env.night * 140;
+    if (sim) {
+      const horn = () => {
+        if (this.mode === "play" && Math.abs(this.player.x - RAIL_X) < 70) this.audio.play("train");
+      };
+      this.traffic.update(sim, this.time, this.player, this.peopleOnRoad(), this.env.night, horn);
+      this.life.update(sim, this.time, this.camFocus, this.player, this.weather === "clear" || this.weather === "cloudy", (e: CityEvent) => {
+        if (playing && (e.type === "fire" || e.type === "festival" || e.type === "accident" || e.type === "concert")) this.toast(`${e.icon} ${e.title} · ${e.where}`, "info");
+      });
+      this.crowd.update(sim, this.time, this.camFocus, this.weather === "rain" || this.weather === "storm", this.player);
+    }
+
+    // маркер цели
+    const t = this.target;
+    this.marker.visible = !!t && this.mode !== "menu";
+    if (t) {
+      this.marker.position.set(t.x, height(t.x, t.z), t.z);
+      const color = this.ride && (this.ride.phase === "riding" || this.ride.phase === "leaving") && !this.navStation ? 0xff5470 : 0x35e08a;
+      this.marker.children.forEach((c) => ((c as THREE.Mesh).material as THREE.MeshBasicMaterial).color.set(color));
+      this.marker.children[0].scale.setScalar(1 + Math.sin(this.time * 4) * 0.12);
+      this.marker.children[1].position.y = 6 + Math.sin(this.time * 3) * 0.7;
+      this.marker.children[1].rotation.y = this.time * 2;
+    }
+
+    this.env.update(sim, (this.save.minutes / 60) % 24, this.weather, this.camFocus, dist, this.time, () => this.mode === "play" && this.audio.play("thunder"));
+    for (const l of this.headlights) l.intensity = this.env.night * 150;
     this.headGlow.color.setScalar(0.6 + this.env.night * 0.4);
 
     const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
-    const p = new THREE.Vector3(this.player.x, 1.5, this.player.z).project(this.camera);
-    this.city.cutout.uCar.value.set(((p.x + 1) / 2) * size.x, ((p.y + 1) / 2) * size.y, (p.z + 1) / 2);
-    this.city.cutout.uRadius.value = (size.y / (this.camera.top - this.camera.bottom)) * 6.5;
+    const p = new THREE.Vector3(pl.x, height(pl.x, pl.z) + 1.5, pl.z).project(this.camera);
+    const radius = this.mode === "menu" ? 0 : (size.y / (this.camera.top - this.camera.bottom)) * 7;
+    uniforms.uCar.value.set(((p.x + 1) / 2) * size.x, ((p.y + 1) / 2) * size.y, (p.z + 1) / 2, radius);
+    uniforms.uCarY.value = height(pl.x, pl.z);
 
     this.renderer.render(this.scene, this.camera);
-    if ((this.emitT += dt) > 0.12) {
+    if ((this.emitT += dt) > 0.1) {
       this.emitT = 0;
       this.emit();
     }

@@ -1,119 +1,254 @@
 import { useEffect, useRef } from "react";
-import { HALF, NODES, ROAD_HALF, STATION, nodePos } from "../game/city";
+import { STATION } from "../game/city";
 import type { Game } from "../game/engine";
+import { BOUNDS, CANAL, EDGES, NODES, POND, RAIL_X, RIVER, X, Z, lightState, pointOn, zoneOf } from "../game/map";
 
-/** Навигатор. Повёрнут на 45°, чтобы совпадать с изометрической камерой. */
+const PX = 3; // пикселей подложки на метр
+
+const THEMES = {
+  day: {
+    land: "#1d222c", block: "#232935", park: "#1d3a2e", plaza: "#35322c", water: "#1d4266", building: "#323a49", tall: "#3f4859",
+    casing: "#12151b", road: "#596274", yard: "#444c5c", path: "#3f6a55", rail: "#8b93a3", text: "#e3e7ef", halo: "#242a36",
+  },
+  night: {
+    land: "#0e1116", block: "#12161d", park: "#11211b", plaza: "#1b1a18", water: "#0e2237", building: "#1c212b", tall: "#252b36",
+    casing: "#0b0d11", road: "#3a414f", yard: "#2a303b", path: "#25463a", rail: "#59606d", text: "#8d97a8", halo: "#12151b",
+  },
+};
+
+function baseMap(game: Game, night: boolean) {
+  const t = THEMES[night ? "night" : "day"];
+  const cv = document.createElement("canvas");
+  cv.width = (BOUNDS.x1 - BOUNDS.x0) * PX;
+  cv.height = (BOUNDS.z1 - BOUNDS.z0) * PX;
+  const g = cv.getContext("2d")!;
+  g.scale(PX, PX);
+  g.translate(-BOUNDS.x0, -BOUNDS.z0);
+  g.fillStyle = t.land;
+  g.fillRect(BOUNDS.x0, BOUNDS.z0, cv.width, cv.height);
+  for (let i = 0; i < X.length - 1; i++)
+    for (let j = 0; j < Z.length - 1; j++) {
+      const zone = zoneOf(i, j);
+      g.fillStyle = zone === "park" || zone === "forest" ? t.park : zone === "plaza" ? t.plaza : t.block;
+      g.fillRect(X[i], Z[j], X[i + 1] - X[i], Z[j + 1] - Z[j]);
+    }
+  g.fillStyle = t.water;
+  g.fillRect(BOUNDS.x0, RIVER.z0, BOUNDS.x1 - BOUNDS.x0, RIVER.z1 - RIVER.z0);
+  g.fillRect(CANAL.x0, CANAL.z0, CANAL.x1 - CANAL.x0, BOUNDS.z1 - CANAL.z0);
+  g.beginPath();
+  g.arc(POND.x, POND.z, POND.r, 0, 7);
+  g.fill();
+  for (const f of game.city.footprints) {
+    g.fillStyle = f.tone === 1 ? t.tall : t.building;
+    g.beginPath();
+    g.roundRect(f.x0 + 0.4, f.z0 + 0.4, f.x1 - f.x0 - 0.8, f.z1 - f.z0 - 0.8, 1.4);
+    g.fill();
+  }
+  g.strokeStyle = t.rail;
+  g.lineWidth = 3.4;
+  g.beginPath();
+  g.moveTo(RAIL_X, BOUNDS.z0);
+  g.lineTo(RAIL_X, BOUNDS.z1);
+  g.stroke();
+  g.strokeStyle = t.land;
+  g.lineWidth = 1.8;
+  g.setLineDash([4, 4]);
+  g.stroke();
+  g.setLineDash([]);
+
+  g.lineCap = "round";
+  g.lineJoin = "round";
+  const lines = (kind: string, width: number, color: string) => {
+    g.strokeStyle = color;
+    g.lineWidth = width;
+    g.beginPath();
+    for (const e of EDGES) {
+      if (e.kind !== kind) continue;
+      g.moveTo(e.pts[0].x, e.pts[0].z);
+      for (const p of e.pts.slice(1)) g.lineTo(p.x, p.z);
+    }
+    g.stroke();
+  };
+  lines("park", 5, t.path);
+  lines("yard", 6.5, t.casing);
+  lines("yard", 4.5, t.yard);
+  lines("street", 12, t.casing);
+  lines("street", 9.4, t.road);
+  return cv;
+}
+
+/** Векторная карта навигатора: «по курсу» или общий вид, совпадающий с камерой */
 export default function MapView({ game, overview }: { game: Game; overview: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     const cv = ref.current!;
     const g = cv.getContext("2d")!;
+    const cache: Partial<Record<"day" | "night", HTMLCanvasElement>> = {};
     let raf = 0;
-    const draw = () => {
+    let angle: number | null = null;
+    const draw = (now: number) => {
       raf = requestAnimationFrame(draw);
-      const w = cv.clientWidth * 2;
-      const h = cv.clientHeight * 2;
+      const dpr = Math.min(2, window.devicePixelRatio || 1) * 1.25;
+      const w = Math.round(cv.clientWidth * dpr);
+      const h = Math.round(cv.clientHeight * dpr);
+      if (!w) return;
       if (cv.width !== w || cv.height !== h) {
         cv.width = w;
         cv.height = h;
       }
       const night = game.hour >= 20 || game.hour < 6;
+      const theme = night ? "night" : "day";
+      const t = THEMES[theme];
+      const base = (cache[theme] ??= baseMap(game, night));
       const pl = game.player;
-      const scale = overview ? Math.min(w, h) / (HALF * 2.95) : 3.1;
-      const cx = overview ? 0 : pl.x;
-      const cz = overview ? 0 : pl.z;
-      const k = Math.SQRT1_2;
+
+      const want = overview ? Math.PI / 4 : -Math.PI / 2 - Math.atan2(Math.cos(pl.h), Math.sin(pl.h));
+      angle = angle === null ? want : angle + Math.atan2(Math.sin(want - angle), Math.cos(want - angle)) * 0.12;
+      const scale = overview ? Math.min(w / 600, h / 560) : (dpr * 2.1) / (1 + Math.abs(pl.speed) / 45);
+      const cx = overview ? (BOUNDS.x0 + BOUNDS.x1) / 2 : pl.x;
+      const cz = overview ? (BOUNDS.z0 + BOUNDS.z1) / 2 : pl.z;
+      const ox = w / 2;
+      const oy = overview ? h / 2 : h * 0.64;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      const toScreen = (x: number, z: number) => ({ x: ox + ((x - cx) * cos - (z - cz) * sin) * scale, y: oy + ((x - cx) * sin + (z - cz) * cos) * scale });
+
       g.setTransform(1, 0, 0, 1, 0, 0);
-      g.fillStyle = night ? "#111827" : "#dfe8d8";
+      g.fillStyle = t.land;
       g.fillRect(0, 0, w, h);
-      g.translate(w / 2, h / 2);
+      g.translate(ox, oy);
+      g.rotate(angle);
       g.scale(scale, scale);
-      g.transform(k, k, -k, k, 0, 0);
       g.translate(-cx, -cz);
+      g.drawImage(base, BOUNDS.x0, BOUNDS.z0, base.width / PX, base.height / PX);
 
-      g.fillStyle = night ? "#1f2937" : "#cfd6dc";
-      for (let i = 0; i < NODES - 1; i++)
-        for (let j = 0; j < NODES - 1; j++)
-          g.fillRect(nodePos(i) + ROAD_HALF, nodePos(j) + ROAD_HALF, 30, 30);
-      g.strokeStyle = night ? "#4b5563" : "#ffffff";
-      g.lineWidth = 8;
-      g.lineCap = "round";
-      g.beginPath();
-      for (let i = 0; i < NODES; i++) {
-        g.moveTo(nodePos(i), -HALF);
-        g.lineTo(nodePos(i), HALF);
-        g.moveTo(-HALF, nodePos(i));
-        g.lineTo(HALF, nodePos(i));
-      }
-      g.stroke();
-
-      if (game.route.length > 1) {
-        g.strokeStyle = "#2563eb";
-        g.lineWidth = 5;
-        g.lineJoin = "round";
-        g.beginPath();
-        g.moveTo(game.route[0].x, game.route[0].z);
-        for (const p of game.route.slice(1)) g.lineTo(p.x, p.z);
-        g.stroke();
-      }
-
-      const upright = (x: number, z: number, fn: () => void) => {
-        g.save();
-        g.translate(x, z);
-        g.rotate(-Math.PI / 4);
-        g.scale(1 / scale, 1 / scale);
-        fn();
-        g.restore();
-      };
-      const pin = (x: number, z: number, color: string, label: string) =>
-        upright(x, z, () => {
-          g.fillStyle = color;
-          g.strokeStyle = "#fff";
-          g.lineWidth = 3;
+      // маршрут
+      const pts = game.route?.points;
+      if (pts && pts.length > 1) {
+        const path = () => {
           g.beginPath();
-          g.arc(0, 0, 14, 0, Math.PI * 2);
+          g.moveTo(pts[0].x, pts[0].z);
+          for (const p of pts.slice(1)) g.lineTo(p.x, p.z);
+        };
+        const px = dpr / scale;
+        g.lineCap = "round";
+        g.lineJoin = "round";
+        path();
+        g.strokeStyle = "rgba(59,130,246,.25)";
+        g.lineWidth = 11 * px;
+        g.stroke();
+        g.strokeStyle = "#2f7df6";
+        g.lineWidth = 5 * px;
+        g.stroke();
+        g.strokeStyle = "rgba(255,255,255,.85)";
+        g.lineWidth = 1.6 * px;
+        g.setLineDash([3 * px, 11 * px]);
+        g.lineDashOffset = -(now / 45) * px;
+        g.stroke();
+        g.setLineDash([]);
+      }
+      // переезды
+      for (const b of game.city.barriers) {
+        if (!game.traffic.crossingClosed(b.z)) continue;
+        g.fillStyle = "#f43f5e";
+        g.fillRect(RAIL_X - 6, b.z - 1.5, 12, 3);
+      }
+
+      // всё, что должно оставаться вертикальным, рисуется в экранных координатах
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      const u = dpr;
+      const visible = (p: { x: number; y: number }) => p.x > -40 && p.x < w + 40 && p.y > -20 && p.y < h + 20;
+      if (!overview) {
+        g.font = `600 ${8.5 * u}px ui-sans-serif, system-ui`;
+        g.textAlign = "center";
+        g.textBaseline = "middle";
+        const used = new Set<string>();
+        for (const e of EDGES) {
+          if (e.kind !== "street" || e.len < 30 || used.has(e.name)) continue;
+          const m = pointOn(e, e.len / 2);
+          if (Math.hypot(m.x - pl.x, m.z - pl.z) > 70) continue;
+          const p = toScreen(m.x, m.z);
+          if (!visible(p)) continue;
+          used.add(e.name);
+          let a = Math.atan2(m.dz, m.dx) + angle;
+          a = Math.atan2(Math.sin(a), Math.cos(a));
+          if (Math.abs(a) > Math.PI / 2) a += Math.PI;
+          g.save();
+          g.translate(p.x, p.y);
+          g.rotate(a);
+          g.lineWidth = 3 * u;
+          g.strokeStyle = t.halo;
+          g.strokeText(e.name.toUpperCase(), 0, 0);
+          g.fillStyle = t.text;
+          g.fillText(e.name.toUpperCase(), 0, 0);
+          g.restore();
+        }
+        for (const n of NODES) {
+          if (!n.signal) continue;
+          const p = toScreen(n.x, n.z);
+          if (!visible(p)) continue;
+          const s = lightState(game.clockTime, n.id, Math.abs(Math.sin(pl.h)) > 0.7).s;
+          g.fillStyle = "#0b0d11";
+          g.beginPath();
+          g.roundRect(p.x - 5 * u, p.y - 5 * u, 10 * u, 10 * u, 3 * u);
           g.fill();
-          g.stroke();
-          g.fillStyle = "#fff";
-          g.font = "bold 16px system-ui";
-          g.textAlign = "center";
-          g.textBaseline = "middle";
-          g.fillText(label, 0, 1);
-        });
-
-      pin(STATION.x, STATION.z, "#e5484d", "⛽");
-      g.fillStyle = "#94a3b8";
-      for (const c of game.traffic.cars) {
-        g.fillStyle = c.fleet ? "#eab308" : "#94a3b8";
-        g.fillRect(c.x - 1.6, c.z - 1.6, 3.2, 3.2);
-      }
-      game.orders.forEach((o, i) => pin(o.pickup.x, o.pickup.z, "#f59e0b", String(i + 1)));
-      const t = game.target;
-      if (t && !game.navStation) {
-        const isDrop = game.ride?.phase === "riding" || game.ride?.phase === "leaving";
-        pin(t.x, t.z, isDrop ? "#dc2626" : "#16a34a", isDrop ? "Б" : "А");
+          g.fillStyle = s === "g" ? "#34d399" : s === "y" ? "#fbbf24" : "#f43f5e";
+          g.beginPath();
+          g.arc(p.x, p.y, 3 * u, 0, 7);
+          g.fill();
+        }
       }
 
-      upright(pl.x, pl.z, () => {
-        // направление носа на повёрнутой карте
-        const fx = Math.sin(pl.h);
-        const fz = Math.cos(pl.h);
-        g.rotate(Math.atan2((fx + fz) * k, (fx - fz) * k) + Math.PI / 2);
-        g.fillStyle = "#facc15";
-        g.strokeStyle = "#111";
-        g.lineWidth = 3;
+      const chip = (x: number, z: number, label: string, color: string, clamp = false) => {
+        const p = toScreen(x, z);
+        if (clamp) {
+          p.x = Math.max(14 * u, Math.min(w - 14 * u, p.x));
+          p.y = Math.max(52 * u, Math.min(h - 34 * u, p.y));
+        } else if (!visible(p)) return;
+        g.fillStyle = color;
+        g.strokeStyle = "#fff";
+        g.lineWidth = 1.5 * u;
         g.beginPath();
-        g.moveTo(0, -18);
-        g.lineTo(13, 14);
-        g.lineTo(0, 7);
-        g.lineTo(-13, 14);
-        g.closePath();
+        g.arc(p.x, p.y, 8 * u, 0, 7);
         g.fill();
         g.stroke();
-      });
+        g.fillStyle = "#fff";
+        g.font = `700 ${9 * u}px ui-sans-serif, system-ui`;
+        g.textAlign = "center";
+        g.textBaseline = "middle";
+        g.fillText(label, p.x, p.y + u * 0.5);
+      };
+      for (const e of game.life.events) chip(e.x, e.z, e.icon, night ? "#232936" : "#475569");
+      chip(STATION.x, STATION.z - 8, "⛽", "#f59e0b");
+      if (game.ride) {
+        const o = game.ride.order;
+        if (game.ride.phase !== "riding" && game.ride.phase !== "leaving") chip(o.pickup.x, o.pickup.z, "A", "#10b981", true);
+        chip(o.dropoff.x, o.dropoff.z, "B", "#f43f5e", game.ride.phase === "riding");
+      } else
+        game.orders.forEach((o, i) => chip(o.pickup.x, o.pickup.z, String(i + 1), "#d97706"));
+
+      // машина
+      const me = toScreen(pl.x, pl.z);
+      g.translate(me.x, me.y);
+      g.rotate(Math.atan2(Math.cos(pl.h), Math.sin(pl.h)) + angle + Math.PI / 2);
+      g.fillStyle = "rgba(255,176,32,.22)";
+      g.beginPath();
+      g.arc(0, 0, 14 * u, 0, 7);
+      g.fill();
+      g.fillStyle = "#ffb020";
+      g.strokeStyle = "#fff";
+      g.lineWidth = 2 * u;
+      g.beginPath();
+      g.moveTo(0, -9 * u);
+      g.lineTo(7 * u, 7 * u);
+      g.lineTo(0, 3.5 * u);
+      g.lineTo(-7 * u, 7 * u);
+      g.closePath();
+      g.fill();
+      g.stroke();
     };
-    draw();
+    raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
   }, [game, overview]);
 

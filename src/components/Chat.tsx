@@ -1,0 +1,46 @@
+import { PAX } from "../game/economy";
+import type { Game } from "../game/engine";
+
+/** Разговор с пассажиром — справа снизу */
+export default function Chat({ game, touch }: { game: Game; touch: boolean }) {
+  const c = game.chat;
+  if (!c.name || (!c.messages.length && !c.typing)) return null;
+  const mood = c.mood >= 75 ? { text: "доволен", color: "bg-emerald-400" } : c.mood >= 40 ? { text: "спокоен", color: "bg-amber-400" } : { text: "раздражён", color: "bg-rose-400" };
+  const shown = c.messages.slice(-3);
+  return (
+    <div className={`absolute right-2 z-10 flex w-[300px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-2xl bg-[#10131a]/92 text-slate-100 shadow-2xl ring-1 ring-white/10 backdrop-blur origin-bottom-right [@media(max-height:560px)]:scale-[.82] ${touch ? "bottom-28" : "bottom-3"}`}>
+      <div className="flex items-center gap-2 border-b border-white/[.07] px-3 py-2">
+        <div className="flex h-8 w-8 items-center justify-center rounded-full bg-amber-400 text-sm font-bold text-[#14161b]">{c.name[0]}</div>
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[12px] font-semibold">{c.name}</div>
+          <div className="text-[10px] text-slate-500">{PAX[c.type].label} · {mood.text}</div>
+        </div>
+        <div className="h-1 w-14 overflow-hidden rounded-full bg-white/10">
+          <div className={`h-full transition-all duration-500 ${mood.color}`} style={{ width: `${c.mood}%` }} />
+        </div>
+      </div>
+      <div className="flex max-h-40 flex-col justify-end gap-1 overflow-hidden px-2.5 py-2 text-[12px] leading-snug">
+        {shown.map((m, i) =>
+          m.from === "sys" ? (
+            <div key={m.id} className="text-center text-[10px] font-semibold text-emerald-300">{m.text}</div>
+          ) : (
+            <div key={m.id} className={`max-w-[88%] rounded-xl px-2.5 py-1.5 ${m.from === "me" ? "self-end rounded-br-sm bg-blue-500 text-white" : "self-start rounded-bl-sm bg-white/[.08]"} ${i < shown.length - 2 ? "opacity-55" : ""}`}>
+              {m.text}
+            </div>
+          ),
+        )}
+        {c.typing && <div className="w-fit animate-pulse rounded-xl rounded-bl-sm bg-white/[.08] px-3 py-1 text-slate-400">•••</div>}
+      </div>
+      {c.options.length > 0 && (
+        <div className="flex flex-col gap-1 border-t border-white/[.07] p-2">
+          {c.options.map((o, i) => (
+            <button key={o.label} onClick={(e) => { game.reply(i); e.currentTarget.blur(); }} className="flex items-center gap-2 rounded-lg bg-white/[.04] px-2 py-1 text-left text-[11px] ring-1 ring-inset ring-white/10 hover:bg-white/10">
+              <kbd className="flex h-4 w-4 shrink-0 items-center justify-center rounded bg-white/10 text-[9px] font-bold text-slate-300">{i + 1}</kbd>
+              {o.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

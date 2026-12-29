@@ -1,13 +1,14 @@
-import type { Game } from "../game/engine";
+import type { Game, TurnKind } from "../game/engine";
+import { Icon } from "./ui";
 
-function Gauge({ label, value }: { label: string; value: number }) {
+function Bar({ icon, value }: { icon: string; value: number }) {
   return (
-    <div className="flex items-center gap-2 text-xs">
-      <span className="w-5">{label}</span>
-      <div className="h-2 w-24 overflow-hidden rounded-full bg-white/15">
-        <div className={`h-full ${value < 25 ? "animate-pulse bg-rose-500" : value < 55 ? "bg-amber-400" : "bg-emerald-400"}`} style={{ width: `${value}%` }} />
+    <div className="flex items-center gap-1.5 text-slate-400">
+      <Icon name={icon} size={12} />
+      <div className="h-1 w-20 overflow-hidden rounded-full bg-white/10">
+        <div className={`h-full ${value < 25 ? "animate-pulse bg-rose-400" : value < 55 ? "bg-amber-400" : "bg-emerald-400"}`} style={{ width: `${value}%` }} />
       </div>
-      <span className="w-9 text-right tabular-nums">{Math.round(value)}%</span>
+      <span className="w-7 text-right text-[10px] tabular-nums">{Math.round(value)}%</span>
     </div>
   );
 }
@@ -15,7 +16,7 @@ function Gauge({ label, value }: { label: string; value: number }) {
 function Hold({ game, code, children, className = "" }: { game: Game; code: string; children: string; className?: string }) {
   return (
     <button
-      className={`h-16 w-16 touch-none select-none rounded-full border border-white/20 bg-slate-900/60 text-2xl text-white active:bg-amber-400 ${className}`}
+      className={`h-16 w-16 touch-none select-none rounded-full bg-[#10131a]/75 text-2xl text-white ring-1 ring-white/15 active:bg-amber-400 ${className}`}
       onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); game.setKey(code, true); }}
       onPointerUp={() => game.setKey(code, false)}
       onPointerCancel={() => game.setKey(code, false)}
@@ -26,37 +27,76 @@ function Hold({ game, code, children, className = "" }: { game: Game; code: stri
   );
 }
 
+const TURN_LABEL: Record<TurnKind, [string, string]> = { left: ["Налево", "A"], straight: ["Прямо", "W"], right: ["Направо", "D"] };
+
+function TurnPad({ game }: { game: Game }) {
+  const p = game.turnPrompt;
+  return (
+    <div className="absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-1.5 max-md:bottom-28">
+      {p && (
+        <div className={`rounded-full px-3 py-1 text-[11px] font-semibold ring-1 ring-white/10 ${p.waiting ? "animate-pulse bg-amber-400 text-[#14161b]" : "bg-[#10131a]/90 text-slate-200"}`}>
+          {p.waiting ? "Куда поворачиваем?" : `Перекрёсток через ${Math.round(p.dist)} м`}
+        </div>
+      )}
+      <div className="flex gap-2">
+        {(["left", "straight", "right"] as TurnKind[]).map((k) => {
+          const enabled = !!p?.options.includes(k);
+          const chosen = enabled && p!.chosen === k;
+          const rec = enabled && p!.recommended === k;
+          return (
+            <button
+              key={k}
+              disabled={!enabled}
+              onClick={(e) => { game.chooseTurn(k); e.currentTarget.blur(); }}
+              className={`relative flex h-16 w-20 flex-col items-center justify-center gap-0.5 rounded-2xl ring-2 transition active:scale-95 ${
+                chosen ? "bg-amber-400 text-[#14161b] ring-amber-300" : enabled ? `bg-[#10131a]/92 text-white ${rec ? "ring-blue-500" : "ring-white/10"}` : "bg-[#10131a]/50 text-white/20 ring-white/5"
+              }`}
+            >
+              <Icon name={k} size={24} />
+              <span className="text-[9px] font-semibold">{TURN_LABEL[k][0]} · {TURN_LABEL[k][1]}</span>
+              {rec && !chosen && <span className="absolute -top-2 rounded-full bg-blue-500 px-1.5 text-[8px] font-bold text-white">маршрут</span>}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export default function Hud({ game, touch }: { game: Game; touch: boolean }) {
   const { save } = game;
+  const turns = game.control === "turns";
   return (
     <>
-      <div className="pointer-events-none absolute inset-x-0 top-[270px] z-10 flex flex-col items-center gap-1 px-3">
+      <div className="pointer-events-none absolute left-3 top-3 z-10 flex flex-col items-start gap-1.5 max-[1100px]:left-1/2 max-[1100px]:top-[250px] max-[1100px]:-translate-x-1/2 max-[1100px]:items-center [@media(max-height:560px)]:!left-2 [@media(max-height:560px)]:!top-2 [@media(max-height:560px)]:!translate-x-0 [@media(max-height:560px)]:!items-start [@media(max-height:560px)]:max-w-[220px]">
         {game.toasts.map((t) => (
-          <div key={t.id} className={`rounded-full px-3 py-1 text-center text-xs font-bold text-white shadow-lg ${t.tone === "good" ? "bg-emerald-600/90" : t.tone === "bad" ? "bg-rose-600/90" : "bg-slate-900/80"}`}>
+          <div key={t.id} className="flex max-w-[260px] items-center gap-2 rounded-lg bg-[#10131a]/92 py-1.5 pl-2 pr-3 text-[12px] font-medium text-white shadow-lg ring-1 ring-white/10">
+            <i className={`h-4 w-1 shrink-0 rounded-full ${t.tone === "good" ? "bg-emerald-400" : t.tone === "bad" ? "bg-rose-400" : "bg-blue-400"}`} />
             {t.text}
           </div>
         ))}
-        {game.speech && game.ride && (
-          <div className="mt-1 rounded-2xl rounded-bl-none bg-white px-3 py-1.5 text-sm text-slate-900 shadow-xl">
-            💬 <b>{game.ride.order.name}:</b> {game.speech}
-          </div>
-        )}
       </div>
 
-      <div className={`absolute z-10 rounded-2xl bg-slate-950/75 p-3 text-white backdrop-blur ${touch ? "right-2 top-[270px]" : "bottom-3 left-3"}`}>
-        <div className="mb-1 flex items-baseline gap-1">
-          <span className={`text-4xl font-black tabular-nums ${game.kmh > 62 ? "text-rose-400" : ""}`}>{game.kmh}</span>
-          <span className="text-xs text-slate-400">км/ч</span>
-          <span className="ml-auto rounded-full border-2 border-rose-500 bg-white px-1.5 text-xs font-black text-slate-900">60</span>
+      <div className={`absolute z-10 rounded-2xl bg-[#10131a]/90 p-3 text-white ring-1 ring-white/10 backdrop-blur ${touch ? "left-2 top-[250px] scale-90" : "bottom-3 left-3"}`}>
+        <div className="mb-1.5 flex items-end gap-1.5">
+          <span className={`text-4xl font-bold leading-none tabular-nums ${game.kmh > 67 ? "text-rose-400" : ""}`}>{game.kmh}</span>
+          <span className="text-[10px] text-slate-500">км/ч</span>
+          <span className="ml-auto flex h-7 w-7 items-center justify-center rounded-full border-[3px] border-rose-500 bg-white text-[10px] font-bold text-[#14161b]">65</span>
         </div>
-        <Gauge label="⛽" value={save.fuel} />
-        <Gauge label="🔧" value={save.health} />
-        {save.fuel <= 0 && (
-          <button onClick={() => game.emergencyFuel()} className="mt-1 w-full rounded-lg bg-rose-600 py-1 text-xs font-bold">Вызвать техпомощь (600 ₽)</button>
-        )}
+        <Bar icon="fuel" value={save.fuel} />
+        <Bar icon="wrench" value={save.health} />
+        <div className="mt-2 flex rounded-lg bg-white/[.06] p-0.5 text-[10px] font-semibold">
+          {(["full", "turns"] as const).map((m) => (
+            <button key={m} onClick={(e) => { game.setControl(m); e.currentTarget.blur(); }} className={`flex-1 rounded-md px-2 py-1 ${game.control === m ? "bg-amber-400 text-[#14161b]" : "text-slate-400"}`}>
+              {m === "full" ? "Руль" : "Повороты"}
+            </button>
+          ))}
+        </div>
+        <button onClick={(e) => { game.togglePause(); e.currentTarget.blur(); }} className="mt-1 w-full rounded-md py-0.5 text-[10px] text-slate-500 hover:text-white">Пауза · Esc</button>
       </div>
 
-      {touch ? (
+      {turns && <TurnPad game={game} />}
+      {touch && !turns && (
         <>
           <div className="absolute bottom-4 left-3 z-20 flex gap-2">
             <Hold game={game} code="KeyA">◀</Hold>
@@ -66,13 +106,7 @@ export default function Hud({ game, touch }: { game: Game; touch: boolean }) {
             <Hold game={game} code="KeyS">▼</Hold>
             <Hold game={game} code="KeyW" className="!h-20 !w-20">▲</Hold>
           </div>
-          <button onClick={() => game.togglePause()} className="absolute left-2 top-[270px] z-20 rounded-lg bg-slate-900/70 px-3 py-1 text-white">⏸</button>
         </>
-      ) : (
-        <div className="absolute bottom-3 right-3 z-10 flex items-center gap-2 rounded-xl bg-slate-950/60 px-3 py-2 text-[11px] text-slate-300 backdrop-blur">
-          <span>WASD/←↑↓→ — езда · Пробел — ручник · H — сигнал · C — камера · 1–4 — приложения · Esc — пауза</span>
-          <button onClick={(e) => { game.togglePause(); e.currentTarget.blur(); }} className="rounded bg-slate-700 px-2 py-0.5 text-white">⏸</button>
-        </div>
       )}
     </>
   );

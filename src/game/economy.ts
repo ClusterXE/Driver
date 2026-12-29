@@ -1,4 +1,5 @@
-import { findRoute, randomSpot, routeLength, type Spot, type V2 } from "./city";
+import type { V2 } from "./map";
+import { findRoute, randomSpot, type Spot } from "./nav";
 
 export interface CarDef {
   id: string;
@@ -18,7 +19,9 @@ export interface CarDef {
 export const CARS: CarDef[] = [
   { id: "start", name: "Седан «Старт»", model: "car_taxi", price: 0, maxSpeed: 23, accel: 8, brake: 17, grip: 8, fuel: 0.022, mult: 1, comfort: 0, desc: "Верная жёлтая лошадка" },
   { id: "hatch", name: "Хэтчбек «Шустрик»", model: "car_hatchback", price: 9000, maxSpeed: 25, accel: 10, brake: 19, grip: 10, fuel: 0.015, mult: 1.05, comfort: 0.05, desc: "Манёвренный и экономный" },
+  { id: "compact", name: "Компакт «Бирюза»", model: "compact", price: 16000, maxSpeed: 26, accel: 10, brake: 20, grip: 10.5, fuel: 0.016, mult: 1.2, comfort: 0.18, desc: "Новая, тихая и приятная" },
   { id: "comfort", name: "Универсал «Комфорт»", model: "car_stationwagon", price: 26000, maxSpeed: 26, accel: 9.5, brake: 20, grip: 9.5, fuel: 0.02, mult: 1.35, comfort: 0.3, desc: "Мягкий ход, тариф +35%" },
+  { id: "van", name: "Минивэн «Семейный»", model: "van", price: 45000, maxSpeed: 24, accel: 8.5, brake: 20, grip: 9, fuel: 0.026, mult: 1.6, comfort: 0.4, desc: "Большие компании платят больше" },
   { id: "business", name: "Седан «Бизнес»", model: "car_sedan", price: 70000, maxSpeed: 30, accel: 12, brake: 23, grip: 11, fuel: 0.022, mult: 1.8, comfort: 0.45, desc: "VIP-клиенты довольны" },
 ];
 
@@ -49,10 +52,10 @@ export type WeatherId = "clear" | "cloudy" | "rain" | "storm" | "fog" | "snow";
 export const WEATHER: Record<WeatherId, { label: string; icon: string; price: number; grip: number; tip: number; weight: number }> = {
   clear: { label: "Ясно", icon: "☀️", price: 1, grip: 1, tip: 1, weight: 34 },
   cloudy: { label: "Облачно", icon: "☁️", price: 1, grip: 1, tip: 1, weight: 22 },
-  rain: { label: "Дождь", icon: "🌧️", price: 1.2, grip: 0.62, tip: 1.2, weight: 18 },
-  storm: { label: "Гроза", icon: "⛈️", price: 1.5, grip: 0.5, tip: 1.4, weight: 8 },
-  fog: { label: "Туман", icon: "🌫️", price: 1.15, grip: 0.9, tip: 1.1, weight: 9 },
-  snow: { label: "Снег", icon: "❄️", price: 1.35, grip: 0.4, tip: 1.3, weight: 9 },
+  rain: { label: "Дождь", icon: "🌧️", price: 1.2, grip: 0.82, tip: 1.2, weight: 18 },
+  storm: { label: "Гроза", icon: "⛈️", price: 1.5, grip: 0.74, tip: 1.4, weight: 8 },
+  fog: { label: "Туман", icon: "🌫️", price: 1.15, grip: 0.95, tip: 1.1, weight: 9 },
+  snow: { label: "Снег", icon: "❄️", price: 1.35, grip: 0.66, tip: 1.3, weight: 9 },
 };
 
 export function timeInfo(hour: number) {
@@ -86,16 +89,25 @@ export interface Order {
 }
 
 let nextId = 1;
-export function makeOrder(opts: { from: V2; hour: number; weather: WeatherId; car: CarDef; rating: number; now: number }): Order {
+export function makeOrder(opts: {
+  from: V2;
+  heading: number;
+  hour: number;
+  weather: WeatherId;
+  car: CarDef;
+  rating: number;
+  now: number;
+  demand?: (p: V2) => { title: string; mult: number } | null;
+}): Order {
   let pickup = randomSpot();
-  for (let k = 0; k < 30; k++) {
+  for (let k = 0; k < 40; k++) {
     const d = Math.hypot(pickup.x - opts.from.x, pickup.z - opts.from.z);
-    if (d > 25 && d < 160) break;
+    if (d > 35 && d < 190) break;
     pickup = randomSpot();
   }
   let dropoff = randomSpot();
-  for (let k = 0; k < 30 && Math.hypot(pickup.x - dropoff.x, pickup.z - dropoff.z) < 90; k++) dropoff = randomSpot();
-  const distance = routeLength(findRoute(pickup, 0, dropoff));
+  for (let k = 0; k < 40 && Math.hypot(pickup.x - dropoff.x, pickup.z - dropoff.z) < 110; k++) dropoff = randomSpot();
+  const distance = findRoute(pickup, Math.PI / 2, dropoff).length;
 
   const night = opts.hour >= 22 || opts.hour < 5;
   const roll = Math.random();
@@ -108,7 +120,8 @@ export function makeOrder(opts: { from: V2; hour: number; weather: WeatherId; ca
   const p = PAX[type];
   const base = 120 + distance * 1.2;
   const rm = opts.rating >= 4.7 ? 1.12 : opts.rating < 3.5 ? 0.85 : 1;
-  const fare = Math.round((base * t.mult * w.price * p.fare * opts.car.mult * rm) / 10) * 10;
+  const ev = opts.demand?.(pickup) ?? null;
+  const fare = Math.round((base * t.mult * w.price * p.fare * opts.car.mult * rm * (ev?.mult ?? 1)) / 10) * 10;
   const x = (v: number) => "×" + v.toFixed(2);
   const breakdown = [
     { label: `Подача + ${Math.round(distance)} м`, value: Math.round(base) + " ₽" },
@@ -118,6 +131,7 @@ export function makeOrder(opts: { from: V2; hour: number; weather: WeatherId; ca
   ];
   if (p.fare !== 1) breakdown.push({ label: p.label, value: x(p.fare) });
   if (rm !== 1) breakdown.push({ label: "Ваш рейтинг", value: x(rm) });
+  if (ev) breakdown.push({ label: ev.title, value: x(ev.mult) });
 
   return {
     id: nextId++,
@@ -128,8 +142,8 @@ export function makeOrder(opts: { from: V2; hour: number; weather: WeatherId; ca
     distance,
     fare,
     breakdown,
-    eta: Math.round(distance / (type === "hurry" ? 11 : 8) + 12),
-    expires: opts.now + 40 + Math.random() * 30,
+    eta: Math.round(distance / (type === "hurry" ? 9 : 7) + 20),
+    expires: opts.now + 45 + Math.random() * 30,
   };
 }
 
