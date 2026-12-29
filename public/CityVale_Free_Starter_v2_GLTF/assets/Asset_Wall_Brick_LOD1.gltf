@@ -1,0 +1,404 @@
+{
+  "asset": {
+    "generator": "Khronos glTF Blender I/O v5.0.21",
+    "version": "2.0"
+  },
+  "extensionsUsed": [
+    "KHR_texture_transform"
+  ],
+  "extensionsRequired": [
+    "KHR_texture_transform"
+  ],
+  "scene": 0,
+  "scenes": [
+    {
+      "name": "Scene",
+      "nodes": [
+        0
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "mesh": 0,
+      "name": "Asset_Wall_Brick_LOD1"
+    }
+  ],
+  "materials": [
+    {
+      "doubleSided": true,
+      "name": "Mat_SidewalkGrid.008",
+      "normalTexture": {
+        "index": 0,
+        "scale": 1.2000000476837158
+      },
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 1
+        },
+        "metallicFactor": 0,
+        "roughnessFactor": 0.8399999737739563
+      }
+    },
+    {
+      "doubleSided": true,
+      "name": "Mat_BrickWarm.005",
+      "normalTexture": {
+        "extensions": {
+          "KHR_texture_transform": {
+            "offset": [
+              0,
+              0.48000001907348633
+            ],
+            "scale": [
+              0.5199999809265137,
+              0.5199999809265137
+            ]
+          }
+        },
+        "index": 2,
+        "scale": 1.25
+      },
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "extensions": {
+            "KHR_texture_transform": {
+              "offset": [
+                0,
+                0.48000001907348633
+              ],
+              "scale": [
+                0.5199999809265137,
+                0.5199999809265137
+              ]
+            }
+          },
+          "index": 3
+        },
+        "metallicFactor": 0,
+        "roughnessFactor": 0.8399999737739563
+      }
+    },
+    {
+      "doubleSided": true,
+      "name": "Mat_StoneLimestone.005",
+      "normalTexture": {
+        "extensions": {
+          "KHR_texture_transform": {
+            "offset": [
+              0,
+              0.550000011920929
+            ],
+            "scale": [
+              0.44999998807907104,
+              0.44999998807907104
+            ]
+          }
+        },
+        "index": 4,
+        "scale": 1.149999976158142
+      },
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "extensions": {
+            "KHR_texture_transform": {
+              "offset": [
+                0,
+                0.550000011920929
+              ],
+              "scale": [
+                0.44999998807907104,
+                0.44999998807907104
+              ]
+            }
+          },
+          "index": 5
+        },
+        "metallicFactor": 0,
+        "roughnessFactor": 0.7799999713897705
+      }
+    }
+  ],
+  "meshes": [
+    {
+      "name": "Asset_Wall_Brick_LOD1_Mesh",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 0,
+            "NORMAL": 1,
+            "TEXCOORD_0": 2
+          },
+          "indices": 3,
+          "material": 0
+        },
+        {
+          "attributes": {
+            "POSITION": 4,
+            "NORMAL": 5,
+            "TEXCOORD_0": 6
+          },
+          "indices": 7,
+          "material": 1
+        },
+        {
+          "attributes": {
+            "POSITION": 8,
+            "NORMAL": 9,
+            "TEXCOORD_0": 10
+          },
+          "indices": 11,
+          "material": 2
+        }
+      ]
+    }
+  ],
+  "textures": [
+    {
+      "sampler": 0,
+      "source": 0
+    },
+    {
+      "sampler": 0,
+      "source": 1
+    },
+    {
+      "sampler": 0,
+      "source": 2
+    },
+    {
+      "sampler": 0,
+      "source": 3
+    },
+    {
+      "sampler": 0,
+      "source": 4
+    },
+    {
+      "sampler": 0,
+      "source": 5
+    }
+  ],
+  "images": [
+    {
+      "mimeType": "image/png",
+      "name": "sidewalk_tiles_normal.008",
+      "uri": "../Textures/sidewalk_tiles_normal_69c1b49e.png"
+    },
+    {
+      "mimeType": "image/png",
+      "name": "sidewalk_tiles_albedo.008",
+      "uri": "../Textures/sidewalk_tiles_albedo_4e0866a8.png"
+    },
+    {
+      "mimeType": "image/png",
+      "name": "brick_warm_normal.005",
+      "uri": "../Textures/brick_warm_normal_ac4663f2.png"
+    },
+    {
+      "mimeType": "image/png",
+      "name": "brick_warm_albedo.005",
+      "uri": "../Textures/brick_warm_albedo_f1286b30.png"
+    },
+    {
+      "mimeType": "image/png",
+      "name": "stone_limestone_normal.005",
+      "uri": "../Textures/stone_limestone_normal_1e55ab2e.png"
+    },
+    {
+      "mimeType": "image/png",
+      "name": "stone_limestone_albedo.005",
+      "uri": "../Textures/stone_limestone_albedo_516a0e02.png"
+    }
+  ],
+  "accessors": [
+    {
+      "bufferView": 0,
+      "componentType": 5126,
+      "count": 59,
+      "max": [
+        1.3420000076293945,
+        0.07999999821186066,
+        0.44999998807907104
+      ],
+      "min": [
+        -1.3500001430511475,
+        0,
+        -0.44999998807907104
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 1,
+      "componentType": 5126,
+      "count": 59,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "componentType": 5126,
+      "count": 59,
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 3,
+      "componentType": 5123,
+      "count": 87,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 4,
+      "componentType": 5126,
+      "count": 62,
+      "max": [
+        1.2100000381469727,
+        1.3600000143051147,
+        0.17000000178813934
+      ],
+      "min": [
+        -1.2100000381469727,
+        0.08000004291534424,
+        -0.17000000178813934
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 5,
+      "componentType": 5126,
+      "count": 62,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 6,
+      "componentType": 5126,
+      "count": 62,
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 7,
+      "componentType": 5123,
+      "count": 78,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 8,
+      "componentType": 5126,
+      "count": 71,
+      "max": [
+        1.2599999904632568,
+        1.4499999284744263,
+        0.2199999988079071
+      ],
+      "min": [
+        -1.2599999904632568,
+        1.350000023841858,
+        -0.2199999988079071
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 9,
+      "componentType": 5126,
+      "count": 71,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 10,
+      "componentType": 5126,
+      "count": 71,
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 11,
+      "componentType": 5123,
+      "count": 105,
+      "type": "SCALAR"
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteLength": 708,
+      "byteOffset": 0,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteLength": 708,
+      "byteOffset": 708,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteLength": 472,
+      "byteOffset": 1416,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteLength": 174,
+      "byteOffset": 1888,
+      "target": 34963
+    },
+    {
+      "buffer": 0,
+      "byteLength": 744,
+      "byteOffset": 2064,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteLength": 744,
+      "byteOffset": 2808,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteLength": 496,
+      "byteOffset": 3552,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteLength": 156,
+      "byteOffset": 4048,
+      "target": 34963
+    },
+    {
+      "buffer": 0,
+      "byteLength": 852,
+      "byteOffset": 4204,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteLength": 852,
+      "byteOffset": 5056,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteLength": 568,
+      "byteOffset": 5908,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteLength": 210,
+      "byteOffset": 6476,
+      "target": 34963
+    }
+  ],
+  "samplers": [
+    {
+      "magFilter": 9729,
+      "minFilter": 9987
+    }
+  ],
+  "buffers": [
+    {
+      "byteLength": 6688,
+      "uri": "Asset_Wall_Brick_LOD1.bin"
+    }
+  ]
+}

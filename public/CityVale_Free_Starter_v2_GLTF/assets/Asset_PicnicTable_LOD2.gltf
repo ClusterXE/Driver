@@ -1,0 +1,304 @@
+{
+  "asset": {
+    "generator": "Khronos glTF Blender I/O v5.0.21",
+    "version": "2.0"
+  },
+  "extensionsUsed": [
+    "KHR_texture_transform"
+  ],
+  "extensionsRequired": [
+    "KHR_texture_transform"
+  ],
+  "scene": 0,
+  "scenes": [
+    {
+      "name": "Scene",
+      "nodes": [
+        0
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "mesh": 0,
+      "name": "Asset_PicnicTable_LOD2"
+    }
+  ],
+  "materials": [
+    {
+      "doubleSided": true,
+      "name": "Mat_WoodLumber.005",
+      "normalTexture": {
+        "extensions": {
+          "KHR_texture_transform": {
+            "offset": [
+              0,
+              0.3500000238418579
+            ],
+            "scale": [
+              0.6499999761581421,
+              0.6499999761581421
+            ]
+          }
+        },
+        "index": 0,
+        "scale": 1.100000023841858
+      },
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "extensions": {
+            "KHR_texture_transform": {
+              "offset": [
+                0,
+                0.3500000238418579
+              ],
+              "scale": [
+                0.6499999761581421,
+                0.6499999761581421
+              ]
+            }
+          },
+          "index": 1
+        },
+        "metallicFactor": 0,
+        "roughnessFactor": 0.7599999904632568
+      }
+    },
+    {
+      "doubleSided": true,
+      "name": "Mat_WoodDark.006",
+      "normalTexture": {
+        "extensions": {
+          "KHR_texture_transform": {
+            "offset": [
+              0,
+              0.3500000238418579
+            ],
+            "scale": [
+              0.6499999761581421,
+              0.6499999761581421
+            ]
+          }
+        },
+        "index": 2,
+        "scale": 1.100000023841858
+      },
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "extensions": {
+            "KHR_texture_transform": {
+              "offset": [
+                0,
+                0.3500000238418579
+              ],
+              "scale": [
+                0.6499999761581421,
+                0.6499999761581421
+              ]
+            }
+          },
+          "index": 3
+        },
+        "metallicFactor": 0,
+        "roughnessFactor": 0.7799999713897705
+      }
+    }
+  ],
+  "meshes": [
+    {
+      "name": "Asset_PicnicTable_LOD2_Mesh",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 0,
+            "NORMAL": 1,
+            "TEXCOORD_0": 2
+          },
+          "indices": 3,
+          "material": 0
+        },
+        {
+          "attributes": {
+            "POSITION": 4,
+            "NORMAL": 5,
+            "TEXCOORD_0": 6
+          },
+          "indices": 7,
+          "material": 1
+        }
+      ]
+    }
+  ],
+  "textures": [
+    {
+      "sampler": 0,
+      "source": 0
+    },
+    {
+      "sampler": 0,
+      "source": 1
+    },
+    {
+      "sampler": 0,
+      "source": 2
+    },
+    {
+      "sampler": 0,
+      "source": 3
+    }
+  ],
+  "images": [
+    {
+      "mimeType": "image/png",
+      "name": "wood_lumber_normal.005",
+      "uri": "../Textures/wood_dark_normal_d4bee7d4.png"
+    },
+    {
+      "mimeType": "image/png",
+      "name": "wood_lumber_albedo.005",
+      "uri": "../Textures/wood_lumber_albedo_8edf3fc1.png"
+    },
+    {
+      "mimeType": "image/png",
+      "name": "wood_dark_normal.006",
+      "uri": "../Textures/wood_dark_normal_d4bee7d4.png"
+    },
+    {
+      "mimeType": "image/png",
+      "name": "wood_dark_albedo.006",
+      "uri": "../Textures/wood_dark_albedo_99bde040.png"
+    }
+  ],
+  "accessors": [
+    {
+      "bufferView": 0,
+      "componentType": 5126,
+      "count": 144,
+      "max": [
+        0.875,
+        0.7750000357627869,
+        0.8500000238418579
+      ],
+      "min": [
+        -0.875,
+        0.4099999964237213,
+        -0.8500000238418579
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 1,
+      "componentType": 5126,
+      "count": 144,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "componentType": 5126,
+      "count": 144,
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 3,
+      "componentType": 5123,
+      "count": 204,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 4,
+      "componentType": 5126,
+      "count": 235,
+      "max": [
+        0.6200000047683716,
+        0.7211229801177979,
+        0.7749999761581421
+      ],
+      "min": [
+        -0.6200000047683716,
+        -0.0011229520896449685,
+        -0.7749999761581421
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 5,
+      "componentType": 5126,
+      "count": 235,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 6,
+      "componentType": 5126,
+      "count": 235,
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 7,
+      "componentType": 5123,
+      "count": 255,
+      "type": "SCALAR"
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteLength": 1728,
+      "byteOffset": 0,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteLength": 1728,
+      "byteOffset": 1728,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteLength": 1152,
+      "byteOffset": 3456,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteLength": 408,
+      "byteOffset": 4608,
+      "target": 34963
+    },
+    {
+      "buffer": 0,
+      "byteLength": 2820,
+      "byteOffset": 5016,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteLength": 2820,
+      "byteOffset": 7836,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteLength": 1880,
+      "byteOffset": 10656,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteLength": 510,
+      "byteOffset": 12536,
+      "target": 34963
+    }
+  ],
+  "samplers": [
+    {
+      "magFilter": 9729,
+      "minFilter": 9987
+    }
+  ],
+  "buffers": [
+    {
+      "byteLength": 13048,
+      "uri": "Asset_PicnicTable_LOD2.bin"
+    }
+  ]
+}

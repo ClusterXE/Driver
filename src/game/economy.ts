@@ -1,0 +1,185 @@
+import { findRoute, randomSpot, routeLength, type Spot, type V2 } from "./city";
+
+export interface CarDef {
+  id: string;
+  name: string;
+  model: string;
+  price: number;
+  maxSpeed: number; // м/с
+  accel: number;
+  brake: number;
+  grip: number;
+  fuel: number; // % топлива на метр
+  mult: number; // тариф
+  comfort: number; // 0..1 гасит неудобства
+  desc: string;
+}
+
+export const CARS: CarDef[] = [
+  { id: "start", name: "Седан «Старт»", model: "car_taxi", price: 0, maxSpeed: 23, accel: 8, brake: 17, grip: 8, fuel: 0.022, mult: 1, comfort: 0, desc: "Верная жёлтая лошадка" },
+  { id: "hatch", name: "Хэтчбек «Шустрик»", model: "car_hatchback", price: 9000, maxSpeed: 25, accel: 10, brake: 19, grip: 10, fuel: 0.015, mult: 1.05, comfort: 0.05, desc: "Манёвренный и экономный" },
+  { id: "comfort", name: "Универсал «Комфорт»", model: "car_stationwagon", price: 26000, maxSpeed: 26, accel: 9.5, brake: 20, grip: 9.5, fuel: 0.02, mult: 1.35, comfort: 0.3, desc: "Мягкий ход, тариф +35%" },
+  { id: "business", name: "Седан «Бизнес»", model: "car_sedan", price: 70000, maxSpeed: 30, accel: 12, brake: 23, grip: 11, fuel: 0.022, mult: 1.8, comfort: 0.45, desc: "VIP-клиенты довольны" },
+];
+
+export type UpgradeId = "engine" | "brakes" | "suspension" | "tank" | "climate" | "audio";
+export const UPGRADES: { id: UpgradeId; name: string; icon: string; desc: string; cost: number[] }[] = [
+  { id: "engine", name: "Двигатель", icon: "⚙️", desc: "+10% разгон за уровень", cost: [2500, 6000, 14000] },
+  { id: "brakes", name: "Тормоза", icon: "🛑", desc: "+12% торможение", cost: [1500, 4000, 9000] },
+  { id: "suspension", name: "Подвеска", icon: "🛞", desc: "Мягче: меньше штрафов за манёвры", cost: [2000, 5000, 11000] },
+  { id: "tank", name: "Бак и мотор-эко", icon: "⛽", desc: "−18% расход топлива", cost: [1800, 4500, 8000] },
+  { id: "climate", name: "Климат-контроль", icon: "❄️", desc: "Больше чаевых в непогоду", cost: [1500, 3500, 7000] },
+  { id: "audio", name: "Аудиосистема", icon: "🔊", desc: "Больше чаевых с радио", cost: [1200, 3000, 6000] },
+];
+
+export interface Driver {
+  name: string;
+  skill: number; // 1..5
+  earned: number;
+}
+export const DRIVER_NAMES = ["Ашот", "Марина", "Палыч", "Диляра", "Костя", "Ольга", "Руслан", "Света"];
+export const hireCost = (n: number) => Math.round((7000 * Math.pow(1.45, n)) / 100) * 100;
+export const officeCost = [0, 8000, 25000];
+export const officeSlots = [2, 5, 8];
+export const driverIncome = (d: Driver) => 45 + d.skill * 22; // ₽ за игровой час
+export const DRIVER_DAILY = 450;
+export const LICENSE_DAILY = 300;
+
+export type WeatherId = "clear" | "cloudy" | "rain" | "storm" | "fog" | "snow";
+export const WEATHER: Record<WeatherId, { label: string; icon: string; price: number; grip: number; tip: number; weight: number }> = {
+  clear: { label: "Ясно", icon: "☀️", price: 1, grip: 1, tip: 1, weight: 34 },
+  cloudy: { label: "Облачно", icon: "☁️", price: 1, grip: 1, tip: 1, weight: 22 },
+  rain: { label: "Дождь", icon: "🌧️", price: 1.2, grip: 0.62, tip: 1.2, weight: 18 },
+  storm: { label: "Гроза", icon: "⛈️", price: 1.5, grip: 0.5, tip: 1.4, weight: 8 },
+  fog: { label: "Туман", icon: "🌫️", price: 1.15, grip: 0.9, tip: 1.1, weight: 9 },
+  snow: { label: "Снег", icon: "❄️", price: 1.35, grip: 0.4, tip: 1.3, weight: 9 },
+};
+
+export function timeInfo(hour: number) {
+  if (hour >= 22 || hour < 6) return { label: "Ночной тариф", mult: 1.35 };
+  if ((hour >= 7 && hour < 10) || (hour >= 17 && hour < 20)) return { label: "Час пик", mult: 1.25 };
+  return { label: "Дневной тариф", mult: 1 };
+}
+
+export type PaxType = "normal" | "hurry" | "careful" | "vip" | "party";
+export const PAX: Record<PaxType, { label: string; icon: string; note: string; fare: number; tip: number; comfort: number; speed: number; time: number }> = {
+  normal: { label: "Обычный", icon: "🙂", note: "Довезите нормально", fare: 1, tip: 0.4, comfort: 1, speed: 1, time: 1 },
+  hurry: { label: "Спешит", icon: "⏱️", note: "Опаздываю! Можно побыстрее", fare: 1.15, tip: 0.55, comfort: 0.5, speed: 0.15, time: 2.2 },
+  careful: { label: "Осторожный", icon: "🧓", note: "Только без лихачества", fare: 1, tip: 0.6, comfort: 1.7, speed: 1.9, time: 0.3 },
+  vip: { label: "VIP", icon: "💼", note: "Ожидаю безупречный сервис", fare: 1.7, tip: 0.7, comfort: 1.4, speed: 1.2, time: 1.2 },
+  party: { label: "С вечеринки", icon: "🥳", note: "Плавнее, меня укачивает…", fare: 1.1, tip: 0.5, comfort: 1.9, speed: 0.8, time: 0.3 },
+};
+
+const NAMES = ["Анна", "Игорь", "Мария", "Дмитрий", "Елена", "Сергей", "Алина", "Тимур", "Вера", "Никита", "Галина Петровна", "Артём", "Ксения", "Михаил", "Лев Борисович", "Зарина"];
+
+export interface Order {
+  id: number;
+  name: string;
+  type: PaxType;
+  pickup: Spot;
+  dropoff: Spot;
+  distance: number;
+  fare: number;
+  breakdown: { label: string; value: string }[];
+  eta: number; // секунд на поездку
+  expires: number; // реальные секунды игры
+}
+
+let nextId = 1;
+export function makeOrder(opts: { from: V2; hour: number; weather: WeatherId; car: CarDef; rating: number; now: number }): Order {
+  let pickup = randomSpot();
+  for (let k = 0; k < 30; k++) {
+    const d = Math.hypot(pickup.x - opts.from.x, pickup.z - opts.from.z);
+    if (d > 25 && d < 160) break;
+    pickup = randomSpot();
+  }
+  let dropoff = randomSpot();
+  for (let k = 0; k < 30 && Math.hypot(pickup.x - dropoff.x, pickup.z - dropoff.z) < 90; k++) dropoff = randomSpot();
+  const distance = routeLength(findRoute(pickup, 0, dropoff));
+
+  const night = opts.hour >= 22 || opts.hour < 5;
+  const roll = Math.random();
+  let type: PaxType = roll < 0.45 ? "normal" : roll < 0.68 ? "hurry" : roll < 0.88 ? "careful" : "vip";
+  if (type === "vip" && opts.rating < 4.3) type = "normal";
+  if (night && Math.random() < 0.4) type = "party";
+
+  const t = timeInfo(opts.hour);
+  const w = WEATHER[opts.weather];
+  const p = PAX[type];
+  const base = 120 + distance * 1.2;
+  const rm = opts.rating >= 4.7 ? 1.12 : opts.rating < 3.5 ? 0.85 : 1;
+  const fare = Math.round((base * t.mult * w.price * p.fare * opts.car.mult * rm) / 10) * 10;
+  const x = (v: number) => "×" + v.toFixed(2);
+  const breakdown = [
+    { label: `Подача + ${Math.round(distance)} м`, value: Math.round(base) + " ₽" },
+    { label: t.label, value: x(t.mult) },
+    { label: w.label, value: x(w.price) },
+    { label: "Класс авто", value: x(opts.car.mult) },
+  ];
+  if (p.fare !== 1) breakdown.push({ label: p.label, value: x(p.fare) });
+  if (rm !== 1) breakdown.push({ label: "Ваш рейтинг", value: x(rm) });
+
+  return {
+    id: nextId++,
+    name: NAMES[Math.floor(Math.random() * NAMES.length)],
+    type,
+    pickup,
+    dropoff,
+    distance,
+    fare,
+    breakdown,
+    eta: Math.round(distance / (type === "hurry" ? 11 : 8) + 12),
+    expires: opts.now + 40 + Math.random() * 30,
+  };
+}
+
+export interface SaveData {
+  money: number;
+  day: number;
+  minutes: number;
+  owned: string[];
+  car: string;
+  upgrades: Record<UpgradeId, number>;
+  drivers: Driver[];
+  office: number;
+  ratings: number[];
+  rides: number;
+  tips: number;
+  fuel: number;
+  health: number;
+}
+
+export const newSave = (): SaveData => ({
+  money: 1500,
+  day: 1,
+  minutes: 8 * 60,
+  owned: ["start"],
+  car: "start",
+  upgrades: { engine: 0, brakes: 0, suspension: 0, tank: 0, climate: 0, audio: 0 },
+  drivers: [],
+  office: 0,
+  ratings: [],
+  rides: 0,
+  tips: 0,
+  fuel: 100,
+  health: 100,
+});
+
+const KEY = "taxi-tycoon-save-v1";
+export function loadSave(): SaveData | null {
+  try {
+    const s = localStorage.getItem(KEY);
+    return s ? { ...newSave(), ...JSON.parse(s) } : null;
+  } catch {
+    return null;
+  }
+}
+export function storeSave(s: SaveData) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(s));
+  } catch {
+    /* хранилище недоступно */
+  }
+}
+
+export const avgRating = (r: number[]) => (r.length ? r.reduce((a, b) => a + b, 0) / r.length : 5);
