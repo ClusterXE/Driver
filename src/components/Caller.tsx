@@ -29,9 +29,7 @@ function Portrait({ face, game }: { face: Face; game: Game }) {
 
   const mask = face.hat === "spider";
   return (
-    <svg viewBox="0 0 120 130" className="h-full w-full">
-      <rect width="120" height="130" fill={face.bg} />
-      <circle cx="60" cy="52" r="52" fill="#fff" opacity=".06" />
+    <svg viewBox="0 0 120 130" className="h-full w-full overflow-visible drop-shadow-[0_0_14px_rgba(0,0,0,.65)]">
       {face.style === "long" && <path d="M22 62 Q18 14 60 14 Q102 14 98 62 L102 108 L18 108 Z" fill={face.hair} />}
       <path d="M12 130 Q16 96 46 93 L74 93 Q104 96 108 130 Z" fill={face.coat} />
       <path d="M46 93 L60 112 L74 93 Z" fill="#f1f5f9" opacity=".85" />
@@ -74,36 +72,44 @@ function Portrait({ face, game }: { face: Face; game: Game }) {
   );
 }
 
+/** фигура персонажа без рамки: стоит прямо на верхней кромке чата */
 export default function Caller({ game }: { game: Game }) {
   const c = game.caller;
   if (!c) return null;
   const story = STORIES_X[c.id];
-  const q = game.quest;
   return (
-    <div className="flex items-end justify-end gap-2">
-      {q && (
-        <div className="min-w-0 flex-1 space-y-1 rounded-xl bg-[#10131a]/92 p-2 text-[10px] ring-1 ring-white/10">
-          <div className="truncate text-[11px] font-bold">{c.icon} {c.title}</div>
-          {story.item && <div className="text-slate-300">{story.item.icon} {story.item.name}: <b className="text-amber-300">{q.found}/{q.total}</b></div>}
-          {story.meter && (
-            <div className="flex items-center gap-1.5">
-              <span className="whitespace-nowrap">{story.meter.icon} {story.meter.name}</span>
-              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
-                <div className={`h-full ${q.meter >= 45 ? "bg-emerald-400" : "bg-rose-400"}`} style={{ width: `${q.meter}%` }} />
-              </div>
-            </div>
-          )}
-          {q.bonus > 0 && <div className="text-emerald-300">бонус +{q.bonus} ₽</div>}
-          <button onClick={(e) => { q.use(); game.emit(); e.currentTarget.blur(); }} disabled={q.cooldown > 0}
-            className={`w-full rounded-lg px-2 py-1 text-[11px] font-semibold ${q.cooldown > 0 ? "bg-white/[.05] text-slate-500" : "bg-amber-400 text-[#14161b]"}`}>
-            {story.ability.icon} {story.ability.name} {q.cooldown > 0 ? `· ${Math.ceil(q.cooldown)} с` : "· V"}
-          </button>
+    <div className="pointer-events-none -mb-1.5 flex justify-center">
+      <div className="h-[176px] w-[162px] [@media(max-height:640px)]:h-[120px] [@media(max-height:640px)]:w-[110px]">
+        <Portrait face={story.face} game={game} />
+      </div>
+    </div>
+  );
+}
+
+/** шкала, предметы и спецприём — строкой внутри чата */
+export function QuestStrip({ game }: { game: Game }) {
+  const c = game.caller;
+  const q = game.quest;
+  if (!c || !q) return null;
+  const story = STORIES_X[c.id];
+  return (
+    <div className="space-y-1 border-b border-white/[.07] px-3 py-1.5 text-[11px]">
+      <div className="flex items-center justify-between gap-2">
+        <b className="truncate">{c.icon} {c.title}</b>
+        {story.item && <span className="whitespace-nowrap">{story.item.icon} <b>{q.found}/{q.total}</b></span>}
+      </div>
+      {story.meter && (
+        <div className="flex items-center gap-1.5">
+          <span className="whitespace-nowrap">{story.meter.icon} {story.meter.name}</span>
+          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
+            <div className={`h-full ${q.meter >= 45 ? "bg-emerald-400" : "bg-rose-400"}`} style={{ width: `${q.meter}%` }} />
+          </div>
         </div>
       )}
-      <div className="w-[104px] shrink-0 overflow-hidden rounded-2xl bg-[#10131a] shadow-2xl ring-2 ring-amber-400/80 [@media(max-height:640px)]:w-[76px]">
-        <div className="h-[112px] [@media(max-height:640px)]:h-[82px]"><Portrait face={story.face} game={game} /></div>
-        <div className="truncate px-1 py-0.5 text-center text-[9px] font-bold">{c.name}</div>
-      </div>
+      <button onClick={(e) => { q.use(); game.emit(); e.currentTarget.blur(); }} disabled={q.cooldown > 0}
+        className={`w-full rounded-md px-2 py-1 font-bold uppercase italic ${q.cooldown > 0 ? "bg-white/[.05] text-slate-500" : "bg-accent-500 text-white"}`}>
+        {story.ability.icon} {story.ability.name} {q.cooldown > 0 ? `· ${Math.ceil(q.cooldown)} с` : "· V"}
+      </button>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 // Неожиданные события прямо перед капотом: тарелка с коровой, гигантская утка, пингвины и прочие.
 import * as THREE from "three";
+import { makeItem, waveItem } from "./items";
 import { buildCar, cityMaterial } from "./assets";
 import { person, type Crowd, type Person } from "./crowd";
 import { EDGES, RAIL_X, RIVER, height, pointOn } from "./map";
@@ -248,13 +249,11 @@ export class Wonders {
           group.remove(rock);
           this.events?.boom(hit.x, hit.z);
           for (let i = 0; i < 7; i++) {
-            const g = new THREE.Group();
-            const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.6), new THREE.MeshBasicMaterial({ color: 0xfb923c }));
-            m.position.y = 0.8;
-            g.add(m);
+            const g = makeItem("star", 0.7);
+            waveItem(g, 0, i, 1.3);
             actor(g, q(rnd(-3.5, 3.5), rnd(-4, 10)), 0, 120);
           }
-        } else w.actors.forEach((a) => (a.g.rotation.y = t * 3));
+        } else w.actors.forEach((a, i) => waveItem(a.g, t, i * 1.7, 1.3));
       };
     } else {
       const g = new THREE.Group();

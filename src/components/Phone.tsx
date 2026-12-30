@@ -1,8 +1,6 @@
 import { PAX, WEATHER, timeInfo } from "../game/economy";
 import { CHALLENGES, MEDALS, dailyOf } from "../game/challenges";
-import { MISSIONS } from "../game/missions";
-import { MAX_LEVEL, UNLOCKS, levelInfo } from "../game/progress";
-import { SPECIALS } from "../game/specials";
+import { MAX_LEVEL, levelInfo } from "../game/progress";
 import type { VoiceMode } from "../game/tts";
 import type { Game, PhoneTab } from "../game/engine";
 import { Btn, Icon, Stars, clock, money } from "./ui";
@@ -40,7 +38,7 @@ function OrdersApp({ game }: { game: Game }) {
             ))}
           </div>
         )}
-        <Btn tone="accent" className="mt-auto w-full shrink-0" onClick={() => game.closeResult()}>{game.save.autoAccept ? "Готово (закроется само)" : "Готово"}</Btn>
+        <Btn tone="accent" className="mt-auto w-full shrink-0" onClick={() => game.closeResult()}>Готово</Btn>
       </div>
     );
 
@@ -59,7 +57,7 @@ function OrdersApp({ game }: { game: Game }) {
           </div>
           <div className="text-right">
             <div className={label}>Тариф</div>
-            <div className="text-sm font-bold tabular-nums text-amber-300">{money(o.fare)}</div>
+            <div className="text-sm font-bold tabular-nums text-accent-300">{money(o.fare)}</div>
           </div>
         </div>
         <div className={`${card} px-2 py-1`}>
@@ -68,15 +66,13 @@ function OrdersApp({ game }: { game: Game }) {
         </div>
         {!toPick && (
           <div className="flex justify-between">
-            <span>Оценка <b className="text-amber-300">★ {ride.score.toFixed(1)}</b></span>
+            <span>Оценка <b className="text-accent-300">★ {ride.score.toFixed(1)}</b></span>
             <span className={`tabular-nums ${left < 0 ? "text-rose-300" : "text-slate-400"}`}>{left < 0 ? `опоздание ${-left} с` : `в запасе ${left} с`}</span>
           </div>
         )}
-        {toPick && <div className="text-slate-500">Оценка начнёт считаться, когда клиент сядет.</div>}
         <div className="mt-auto flex gap-1.5">
           <Btn tone={game.save.autoAccept ? "good" : "ghost"} title="Следующий заказ примется сам" onClick={() => game.toggleAutoAccept()}>⚡ Авто {game.save.autoAccept ? "вкл" : "выкл"}</Btn>
           {ride.phase !== "leaving" && <Btn tone="bad" onClick={() => game.cancelRide()}>Отменить</Btn>}
-          <span className="flex flex-1 items-center justify-end text-[10px] text-slate-500">маршрут — на приборке ↙</span>
         </div>
       </div>
     );
@@ -93,14 +89,14 @@ function OrdersApp({ game }: { game: Game }) {
       </div>
       {orders.length === 0 && <div className="m-auto text-xs text-slate-500">{game.online ? "Ищем заказы поблизости…" : "Выйдите на линию"}</div>}
       {orders.map((o, i) => (
-        <div key={o.id} className={`${card} shrink-0 p-2`} title={o.breakdown.map((b) => `${b.label}: ${b.value}`).join("\n")}>
+        <div key={o.id} className={`${card} shrink-0 p-2`}>
           <div className="flex items-baseline justify-between gap-2">
             <b className="truncate text-[12px]">{o.name} <span className="font-normal text-slate-400">· {PAX[o.type].label}</span></b>
-            <b className="text-sm tabular-nums text-amber-300">{money(o.fare)}</b>
+            <b className="text-sm tabular-nums text-accent-300">{money(o.fare)}</b>
           </div>
           <div className="truncate text-[10px] text-slate-400">{o.pickup.name} → {o.dropoff.name}</div>
           <div className="mt-1 flex items-center justify-between gap-2">
-            <span className="min-w-0 truncate text-[9px] text-slate-500">{Math.round(o.distance)} м · {o.breakdown.slice(1).filter((b) => b.value !== "×1.00").map((b) => `${b.label} ${b.value}`).join(" · ")}</span>
+            <span className="min-w-0 truncate text-[11px] font-semibold text-slate-300">{Math.round(o.distance)} м</span>
             <div className="flex shrink-0 gap-1">
               <Btn onClick={() => game.declineOrder(o.id)}>✕</Btn>
               <Btn tone="accent" onClick={() => game.acceptOrder(o.id)}>Принять{i === 0 ? " ⏎" : ""}</Btn>
@@ -125,11 +121,9 @@ function EventsApp({ game }: { game: Game }) {
         <Btn tone="bad" className="mt-auto w-full shrink-0" onClick={() => (sp ? game.cancelSpecial() : game.cancelMission())}>Отменить задание</Btn>
       </div>
     );
-  const done = [...Object.values(SPECIALS), ...MISSIONS.filter((q) => q.id !== "ghost")];
   return (
     <div className="flex h-full flex-col gap-1 overflow-y-auto p-1.5 text-[11px]">
-      <div className="text-center text-[10px] text-slate-500">Спецвызовы приходят сами и неожиданно · выполнено {done.filter((q) => s.missionsDone.includes(q.id)).length} из {done.length}</div>
-      {s.story && <div className={`${card} px-2 py-1 text-amber-200`}>💬 Есть история для следующего пассажира</div>}
+      {s.story && <div className={`${card} px-2 py-1 text-accent-200`}>💬 Есть история для следующего пассажира</div>}
       <div className={label}>Челленджи · медали {Object.values(s.medals).reduce((a, b) => a + b, 0)}/{CHALLENGES.length * 3}</div>
       {CHALLENGES.map((c) => {
         const daily = dailyOf(s.day) === c.id && s.dailyDone !== s.day;
@@ -140,7 +134,7 @@ function EventsApp({ game }: { game: Game }) {
             <span>{c.icon}</span>
             <span className="min-w-0 flex-1 truncate">{c.title}{daily && <b className="ml-1 text-rose-300">×2 дня</b>}</span>
             {medal > 0 && <span>{MEDALS[medal]} <span className="text-slate-400">{s.records[c.id]} с</span></span>}
-            {medal < 3 && <span className="text-amber-300">{money(c.reward * (daily ? 2 : 1) * (medal ? 0.4 : 1))}</span>}
+            {medal < 3 && <span className="text-accent-300">{money(c.reward * (daily ? 2 : 1) * (medal ? 0.4 : 1))}</span>}
           </button>
         );
       })}
@@ -162,21 +156,19 @@ function ProfileApp({ game }: { game: Game }) {
         <b className="text-sm">⭐ {info.level} лвл · {info.title}</b>
         <span className="text-emerald-300">пассивно {money(info.income)}/ч</span>
       </div>
-      <div className="h-1.5 shrink-0 overflow-hidden rounded-full bg-white/10"><div className="h-full bg-amber-400" style={{ width: `${info.progress * 100}%` }} /></div>
+      <div className="h-1.5 shrink-0 overflow-hidden rounded-full bg-white/10"><div className="h-full bg-accent-400" style={{ width: `${info.progress * 100}%` }} /></div>
       <div className="flex justify-between text-[10px] text-slate-400">
         <span>{info.max ? "максимальный уровень" : `${info.xp} / ${info.need} опыта`}</span>
         {info.blocked ? <b className="text-rose-300">нужен рейтинг ★ {info.blocked}</b> : <span>из {MAX_LEVEL}</span>}
       </div>
-      {!info.max && UNLOCKS[info.level + 1] && <div className="text-[10px] text-slate-500">Далее: {UNLOCKS[info.level + 1]}</div>}
       <div className={`${card} shrink-0 px-2 py-1`}>
-        <div className="mb-0.5 flex justify-between"><span className={label}>Озвучка диалогов</span><span className="text-[9px] text-slate-500">{game.voice.label}</span></div>
+        <div className="mb-0.5 flex justify-between"><span className={label}>Озвучка диалогов</span></div>
         <div className="flex gap-1">
           {VOICES.map((v) => (
             <Btn key={v.id} className="flex-1" tone={game.voice.mode === v.id ? "accent" : "ghost"} onClick={() => { game.voice.setMode(v.id); game.voice.load(); game.emit(); }}>{v.name}</Btn>
           ))}
         </div>
       </div>
-      <div className="text-[10px] text-slate-500">Поездок {s.rides} · чаевые {money(s.tips)} · в новостях {s.fame} раз</div>
     </div>
   );
 }
@@ -188,7 +180,7 @@ function RadioApp({ game }: { game: Game }) {
   return (
     <div className="flex h-full flex-col gap-1.5 overflow-y-auto p-2">
       <div className={`${card} flex items-center gap-3 px-2.5 py-1.5`}>
-        <button onClick={act(() => a.toggle())} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-400 text-[#14161b]">
+        <button onClick={act(() => a.toggle())} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-400 text-white">
           <Icon name={a.playing ? "pause" : "play"} />
         </button>
         <div className="min-w-0 flex-1">
@@ -197,7 +189,7 @@ function RadioApp({ game }: { game: Game }) {
         </div>
         {a.playing && (
           <div className="flex h-5 items-end gap-0.5">
-            {[9, 18, 12, 16].map((h, i) => <span key={i} className="w-0.5 animate-pulse bg-amber-400" style={{ height: h, animationDelay: `${i * 0.2}s` }} />)}
+            {[9, 18, 12, 16].map((h, i) => <span key={i} className="w-0.5 animate-pulse bg-accent-400" style={{ height: h, animationDelay: `${i * 0.2}s` }} />)}
           </div>
         )}
         {a.hasTracks && <Btn onClick={act(() => a.nextTrack())}><Icon name="next" size={14} /></Btn>}
@@ -209,7 +201,7 @@ function RadioApp({ game }: { game: Game }) {
       </div>
       <div className="mt-auto flex items-center gap-2">
         <span className={label}>Громкость</span>
-        <input type="range" min={0} max={1} step={0.05} defaultValue={a.volume} onChange={(e) => a.setVolume(+e.target.value)} className="min-w-0 flex-1 accent-amber-400" />
+        <input type="range" min={0} max={1} step={0.05} defaultValue={a.volume} onChange={(e) => a.setVolume(+e.target.value)} className="min-w-0 flex-1 accent-accent-400" />
       </div>
     </div>
   );
@@ -227,11 +219,10 @@ function BizApp({ game }: { game: Game }) {
           <Btn disabled={game.serviceCost(k) <= 0} onClick={() => game.service(k)}>{k === "fuel" ? "Заправить" : "Починить"} · {money(game.serviceCost(k))}</Btn>
         </div>
       ))}
-      {!game.atStation && <Btn className="w-full shrink-0" onClick={() => game.toggleStationNav()}>{game.navStation ? "Отменить маршрут на АЗС" : "Маршрут на АЗС (там вдвое дешевле)"}</Btn>}
+      {!game.atStation && <Btn className="w-full shrink-0" onClick={() => game.toggleStationNav()}>{game.navStation ? "Отменить маршрут на АЗС" : "Маршрут на АЗС"}</Btn>}
       <Btn className="w-full shrink-0" onClick={() => game.toggleGarageNav()}>{game.navGarage ? "Отменить маршрут в гараж" : "🚗 Маршрут в гараж"}</Btn>
       <Btn className="w-full shrink-0" onClick={() => game.toggleRoofNav()}>{game.navRoof ? "Отменить маршрут к трамплину" : "🏙️ Трамплин на крыши (G)"}</Btn>
       {s.fuel <= 0 && <Btn tone="bad" className="w-full shrink-0" onClick={() => game.emergencyFuel()}>Техпомощь: +25% топлива · 600 ₽</Btn>}
-      <div className="text-[10px] text-slate-500">Поездок {s.rides} · чаевые {money(s.tips)} · автопарк принёс {money(s.drivers.reduce((a, d) => a + d.earned, 0))}</div>
     </div>
   );
 }
@@ -245,8 +236,8 @@ export default function Phone({ game }: { game: Game }) {
           <nav className="flex w-11 shrink-0 flex-col items-stretch border-r border-white/[.07]">
             {TABS.map((t) => (
               <button key={t.id} onClick={(e) => { game.setTab(t.id); e.currentTarget.blur(); }}
-                className={`relative flex min-h-0 flex-1 flex-col items-center justify-center ${tab === t.id ? "text-amber-400" : "text-slate-500 hover:text-slate-300"}`}>
-                {tab === t.id && <i className="absolute left-0 h-5 w-0.5 rounded-r bg-amber-400" />}
+                className={`relative flex min-h-0 flex-1 flex-col items-center justify-center ${tab === t.id ? "text-accent-400" : "text-slate-500 hover:text-slate-300"}`}>
+                {tab === t.id && <i className="absolute left-0 h-5 w-0.5 rounded-r bg-accent-400" />}
                 <Icon name={t.id} size={13} />
                 <span className="text-[7px] font-semibold leading-tight">{t.label}</span>
                 {t.id === "orders" && game.orders.length > 0 && !game.ride && <i className="absolute right-1.5 top-1 h-1.5 w-1.5 rounded-full bg-emerald-400" />}
@@ -257,7 +248,7 @@ export default function Phone({ game }: { game: Game }) {
             <header className="flex items-center justify-between border-b border-white/[.07] px-2.5 py-0.5 text-[10px] tabular-nums text-slate-400">
               <span>{clock(game.save.minutes)} · день {game.save.day}</span>
               <span>{WEATHER[game.weather].icon} {WEATHER[game.weather].label}</span>
-              <span className="text-amber-300">★ {game.rating.toFixed(1)}</span>
+              <span className="text-accent-300">★ {game.rating.toFixed(1)}</span>
               <b className="text-[11px] text-slate-100">{money(game.save.money)}</b>
             </header>
             <div className="min-h-0 flex-1">

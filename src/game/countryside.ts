@@ -263,6 +263,182 @@ export function buildCountryside(city: City) {
       solid(x + dx, z, 1.8, 1.8);
     }
   });
+  const mesh = (geo: THREE.BufferGeometry, c: number, x: number, y: number, z: number, parent: THREE.Object3D = group) => {
+    const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: c }));
+    m.position.set(x, y, z);
+    m.castShadow = true;
+    parent.add(m);
+    return m;
+  };
+  const pine = (x: number, z: number, s = 1) => {
+    b.box(x, 0, z, 0.4 * s, s, 0.4 * s, rgb(0x6d4729));
+    for (let k = 0; k < 3; k++) b.cone(x, s * (0.8 + k * 0.9), z, s * (1.6 - k * 0.4), s * 1.5, 7, rgb([0x1f6f43, 0x2b8a52, 0x3aa563][k]));
+  };
+
+  // ветропарк с крутящимися лопастями
+  place(232, 130, 13, 8, (x, z) => {
+    for (const [dx, dz] of [[-9, 0], [0, -4], [9, 2]]) {
+      b.box(x + dx, 0, z + dz, 0.7, 11, 0.7, rgb(0xf1f5f9));
+      solid(x + dx, z + dz, 0.6, 0.6);
+      const rotor = new THREE.Group();
+      rotor.position.set(x + dx, 11, z + dz + 0.6);
+      for (let k = 0; k < 3; k++) {
+        const arm = new THREE.Group();
+        arm.rotation.z = (k * Math.PI * 2) / 3;
+        mesh(new THREE.BoxGeometry(0.5, 5, 0.12), 0xf8fafc, 0, 2.5, 0, arm);
+        rotor.add(arm);
+      }
+      group.add(rotor);
+      anim.push((t) => (rotor.rotation.z = t * 1.6 + dx));
+    }
+  });
+  // лесное озеро с пирсом и лодками
+  place(560, 100, 12, 9, (x, z) => {
+    b.flat(x - 10, x + 10, z - 7, z + 7, 0.12, rgb(0xfde3a7), GROUND.gravel);
+    b.flat(x - 9, x + 9, z - 6, z + 6, 0.16, rgb(0x2f8fc0));
+    for (let k = 0; k < 7; k++) b.box(x - 6 + k * 0.1, 0.2, z + 6 - k, 2, 0.18, 0.85, rgb(0x9a6b4a), GROUND.wood);
+    for (const [dx, dz, c] of [[-3, -1, 0xdc2626], [4, 2, 0xfacc15], [2, -3, 0xf8fafc]]) {
+      const boat = new THREE.Group();
+      mesh(new THREE.BoxGeometry(2.4, 0.45, 1.1), c, 0, 0, 0, boat);
+      mesh(new THREE.BoxGeometry(0.5, 0.8, 0.4), 0x1d4ed8, 0, 0.55, 0, boat);
+      group.add(boat);
+      anim.push((t) => {
+        boat.position.set(x + dx + Math.sin(t * 0.3 + dz) * 1.4, 0.4 + Math.sin(t * 2 + dx) * 0.08, z + dz + Math.cos(t * 0.25 + dx));
+        boat.rotation.y = Math.sin(t * 0.2 + dx) * 0.8;
+      });
+    }
+    for (let i = 0; i < 12; i++) pine(x - 11 + rand() * 3, z - 8 + rand() * 16, 0.8 + rand() * 0.4);
+    solid(x, z, 9, 6);
+  });
+  // деревянная церковь с погостом
+  place(520, 108, 8, 7, (x, z) => {
+    b.box(x, 0, z, 6, 4, 4.4, rgb(0xb7813f), GROUND.wood);
+    for (let k = 0; k < 4; k++) b.box(x, 4 + k * 0.4, z, 6.4, 0.42, 4.6 * (1 - k * 0.25), rgb(0x334155));
+    b.box(x - 4, 0, z, 2.4, 7, 2.4, rgb(0xa16a32), GROUND.wood);
+    b.cone(x - 4, 7, z, 1.9, 2.6, 8, rgb(0x0f766e));
+    mesh(new THREE.SphereGeometry(0.55, 10, 8), 0xfbbf24, x - 4, 10, z);
+    for (let k = 0; k < 6; k++) b.box(x - 2 + k * 1.3, 0, z + 5, 0.55, 0.9, 0.2, rgb(0x9ca3af), GROUND.stone);
+    solid(x - 1, z, 4.5, 2.4);
+  });
+  // конный манеж
+  place(404, 40, 10, 8, (x, z) => {
+    fence(x, z, 20, 16, 0xf8fafc);
+    for (let i = 0; i < 4; i++) {
+      const horse = new THREE.Group();
+      const c = pick([0x7c4a2d, 0x1f2937, 0xd6b38a, 0xf5f5f4]);
+      mesh(new THREE.BoxGeometry(0.7, 0.8, 1.8), c, 0, 1.3, 0, horse);
+      mesh(new THREE.BoxGeometry(0.4, 1, 0.45), c, 0, 1.9, 0.9, horse);
+      mesh(new THREE.BoxGeometry(0.4, 0.4, 0.8), c, 0, 2.4, 1.15, horse);
+      for (const sx of [-0.25, 0.25]) for (const sz of [-0.65, 0.65]) mesh(new THREE.BoxGeometry(0.16, 0.95, 0.16), c, sx, 0.47, sz, horse);
+      group.add(horse);
+      anim.push((t) => {
+        const a = t * 0.45 + (i * Math.PI) / 2;
+        horse.position.set(x + Math.cos(a) * 6.5, Math.abs(Math.sin(t * 6 + i)) * 0.22, z + Math.sin(a) * 4.5);
+        horse.rotation.y = Math.atan2(-Math.sin(a) * 6.5, Math.cos(a) * 4.5);
+      });
+    }
+    solid(x, z, 10, 8);
+  });
+  // палаточный фестиваль с костром
+  place(300, 120, 10, 8, (x, z) => {
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      b.cone(x + Math.cos(a) * 6.5, 0.1, z + Math.sin(a) * 5, 1.8, 2, 4, rgb(pick([0xf43f5e, 0x22d3ee, 0xfacc15, 0x8b5cf6, 0x22c55e])), rgb(0xf8fafc));
+    }
+    for (let i = 0; i < 6; i++) b.box(x + Math.cos(i) * 0.7, 0.1, z + Math.sin(i) * 0.7, 0.9, 0.25, 0.25, rgb(0x57534e), NO_TEX, -i);
+    const fire = mesh(new THREE.ConeGeometry(0.6, 1.6, 6), 0xf97316, x, 1, z);
+    (fire as THREE.Mesh).material = new THREE.MeshBasicMaterial({ color: 0xf97316 });
+    anim.push((t) => fire.scale.set(1, 0.8 + Math.abs(Math.sin(t * 7)) * 0.6, 1));
+    solid(x, z, 8, 6);
+  });
+  // солнечная ферма
+  place(590, 70, 9, 8, (x, z) => {
+    for (let i = -6; i <= 6; i += 4)
+      for (let j = -5; j <= 5; j += 3.4) {
+        b.box(x + i, 0, z + j, 0.2, 0.9, 0.2, rgb(0x94a3b8));
+        b.box(x + i, 0.9, z + j, 3.4, 0.14, 1.9, rgb(0x1e3a8a));
+        b.box(x + i, 1.05, z + j, 3.4, 0.02, 0.08, rgb(0x93c5fd));
+      }
+    solid(x, z, 8, 7);
+  });
+  // яблоневый сад и стеклянные теплицы
+  place(446, 120, 12, 9, (x, z) => {
+    for (let i = -10; i <= 2; i += 4)
+      for (let j = -7; j <= 7; j += 4.6) {
+        b.box(x + i, 0, z + j, 0.4, 1.4, 0.4, rgb(0x6d4729));
+        b.cone(x + i, 1.1, z + j, 1.7, 2.1, 8, rgb(0x3f8f3f), rgb(0x4ca64c));
+        for (let k = 0; k < 3; k++) b.box(x + i + Math.cos(k * 2.1) * 1.1, 1.7, z + j + Math.sin(k * 2.1) * 1.1, 0.28, 0.28, 0.28, rgb(0xef4444));
+      }
+    for (const dz of [-4, 4]) {
+      b.box(x + 8, 0, z + dz, 6, 2, 4, rgb(0xcffafe));
+      for (let k = 0; k < 3; k++) b.box(x + 8, 2 + k * 0.35, z + dz, 6, 0.36, 4 * (1 - k * 0.3), rgb(0xa5f3fc));
+      solid(x + 8, z + dz, 3, 2);
+    }
+    sign("ЯБЛОКИ", "#166534", x - 9, z + 10);
+  });
+  // аэродром с ангаром и кукурузником
+  place(540, -2, 11, 6, (x, z) => {
+    b.flat(x - 11, x + 11, z - 6, z + 6, 0.12, rgb(0x6b7280), GROUND.asphalt);
+    for (let k = 0; k < 4; k++) b.box(x - 6, k * 0.9, z - 2, 8 - k * 1.6, 0.92, 6, rgb(0x94a3b8));
+    b.box(x - 6, 0, z + 1.05, 4.5, 2.2, 0.1, rgb(0x1f2937));
+    b.box(x + 5, 0.9, z, 5, 1.1, 1.1, rgb(0xdc2626));
+    b.box(x + 5.5, 1.2, z, 1.2, 0.16, 7, rgb(0xfacc15));
+    b.box(x + 5.5, 2.5, z, 1.2, 0.16, 7, rgb(0xfacc15));
+    b.box(x + 2.8, 1.5, z, 0.8, 1.2, 0.14, rgb(0xfacc15));
+    const prop = mesh(new THREE.BoxGeometry(0.1, 2.2, 0.18), 0x111827, x + 7.6, 1.45, z);
+    anim.push((t) => (prop.rotation.x = t * 14));
+    solid(x, z, 11, 5);
+  });
+  // воздушные шары над лугом
+  for (let i = 0; i < 6; i++) {
+    const g = new THREE.Group();
+    const c = [0xf43f5e, 0x22d3ee, 0xfacc15, 0x8b5cf6, 0x22c55e, 0xfb923c][i];
+    mesh(new THREE.SphereGeometry(2.6, 14, 12), c, 0, 0, 0, g).scale.y = 1.15;
+    mesh(new THREE.ConeGeometry(1.4, 2, 12, 1, true), 0xf8fafc, 0, -3.4, 0, g).rotation.x = Math.PI;
+    mesh(new THREE.BoxGeometry(1, 0.8, 1), 0x7c4a2d, 0, -5, 0, g);
+    group.add(g);
+    const bx = 250 + i * 68;
+    const bz = i % 2 ? -24 : 165;
+    anim.push((t) => g.position.set(bx + Math.sin(t * 0.07 + i) * 18, 13 + Math.sin(t * 0.4 + i * 2) * 2, bz + Math.cos(t * 0.05 + i) * 8));
+  }
+  // дальний план за пределами дорог: горы со снегом, холмы, ельники и дальние деревни
+  for (let i = 0; i < 34; i++) {
+    const x = 215 + i * 14 + rand() * 8;
+    const z = -72 - rand() * 44;
+    const h = 9 + rand() * 17;
+    const r = 9 + rand() * 9;
+    b.cone(x, -1, z, r, h, 6, rgb(pick([0x6b7a8f, 0x7b8794, 0x5f7d6a])));
+    if (h > 17) b.cone(x, h * 0.64 - 1, z, r * 0.37, h * 0.37, 6, rgb(0xf8fafc));
+  }
+  for (let i = 0; i < 520; i++) {
+    const south = i % 3 !== 0;
+    const x = 204 + rand() * 450;
+    const z = south ? 154 + rand() * 40 : -16 - rand() * 28;
+    if (isRoad(x, z) || isWater(x, z) || (z > RIVER.z0 - 2 && z < RIVER.z1 + 2)) continue;
+    pine(x, z, 0.9 + rand());
+  }
+  for (let i = 0; i < 9; i++) {
+    const cx = 230 + i * 48 + rand() * 12;
+    const cz = 176 + rand() * 20;
+    b.cone(cx + 14, -1, cz + 6, 13 + rand() * 6, 4 + rand() * 5, 9, rgb(0x6aa84f));
+    for (let k = 0; k < 3; k++) {
+      const x = cx + k * 5;
+      const z = cz - 6 + (k % 2) * 4;
+      b.box(x, 0, z, 3.4, 2.4, 3, rgb(pick([0xfef3c7, 0xfecaca, 0xbfdbfe, 0xd9f99d])));
+      b.cone(x, 2.4, z, 2.9, 1.8, 4, rgb(pick([0x9f3a2c, 0x334155, 0x166534])));
+      b.box(x + 0.6, 0.8, z + 1.52, 0.8, 0.8, 0.05, rgb(0xfef08a), LIT);
+    }
+  }
+  // разноцветные поля-заплатки
+  for (let i = 0; i < 70; i++) {
+    const x = 214 + rand() * 410;
+    const z = -10 + rand() * 158;
+    const w = 6 + rand() * 9;
+    const d = 5 + rand() * 7;
+    if (!clear(x, z, w / 2, d / 2) || taken(x, z, w / 2, d / 2)) continue;
+    b.flat(x - w / 2, x + w / 2, z - d / 2, z + d / 2, 0.105 + rand() * 0.008, rgb(pick([0xd9c35a, 0x9bbf4a, 0x6f9e45, 0xb98a52, 0xc7a0d6])), GROUND.gravel);
+  }
+
   // стога и амбары вдоль всех дорог — чтобы пустот не оставалось
   for (let i = 0; i < 150; i++) {
     const x = 212 + rand() * 410;

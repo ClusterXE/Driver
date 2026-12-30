@@ -43,6 +43,8 @@ export interface Look {
   rims?: string;
   decal?: string;
   horn?: string;
+  /** настройка шасси: каждое значение от −2 до 2 */
+  setup?: { gear: number; susp: number; tire: number };
 }
 
 export const PAINTS: Paint[] = [
@@ -127,6 +129,13 @@ export function tuned<T extends { maxSpeed: number; accel: number; brake: number
     out.brake += p.brake ?? 0;
     out.comfort = Math.min(0.85, out.comfort + (p.comfort ?? 0));
     out.mult = Math.round((out.mult + (p.mult ?? 0)) * 100) / 100;
+  }
+  if (look.setup) {
+    const { gear, susp, tire } = look.setup;
+    out.maxSpeed *= 1 + gear * 0.035;
+    out.accel *= 1 - gear * 0.055;
+    out.comfort = Math.max(0, Math.min(0.85, out.comfort - susp * 0.05));
+    out.grip += susp * 0.45 + tire * 0.6;
   }
   return out;
 }

@@ -1,6 +1,15 @@
 @import "tailwindcss";
 
+@theme {
+  --color-accent-200: #ffc2cc;
+  --color-accent-300: #ff8598;
+  --color-accent-400: #ff4766;
+  --color-accent-500: #e11d48;
+  --color-accent-600: #be123c;
+}
+
 @keyframes ticker {
-  from { transform: translateX(0); }
-  to { transform: translateX(-100%); }
+  to {
+    transform: translateX(-100%);
+  }
 }

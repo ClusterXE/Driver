@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import type { Option } from "./dialogue";
 import type { Game } from "./engine";
+import { itemByName, makeItem, waveItem } from "./items";
 import { EDGES, height, pointOn } from "./map";
 import { randomSpot } from "./nav";
 import { STORIES_X, type Effect, type Story } from "./storyData";
@@ -94,13 +95,7 @@ export class QuestStory {
       s = randomSpot();
     }
     const p = pointOn(EDGES[s.edge], s.s);
-    const g = new THREE.Group();
-    const core = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: def.color }));
-    core.position.y = 1.7;
-    core.rotation.set(0.6, 0, 0.6);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.3, 0.12, 8, 28).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: def.color }));
-    ring.position.y = 0.4;
-    g.add(core, ring);
+    const g = makeItem(itemByName(def.name), 1.2);
     g.position.set(p.x, height(p.x, p.z), p.z);
     this.group.add(g);
     this.items.push({ g, x: p.x, z: p.z });
@@ -150,8 +145,7 @@ export class QuestStory {
     if (d.item) {
       while (this.items.length < Math.min(2, d.item.count - this.found)) this.spawnItem();
       for (const it of [...this.items]) {
-        it.g.children[0].rotation.y += dt * 2.5;
-        it.g.children[0].position.y = 1.7 + Math.sin(this.t * 3 + it.x) * 0.3;
+        waveItem(it.g, this.t, it.x, 1.9);
         const dist = Math.hypot(g.player.x - it.x, g.player.z - it.z);
         // далеко уехавшие предметы переносим ближе
         if (dist > 120) {

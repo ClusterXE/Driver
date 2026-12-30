@@ -278,7 +278,7 @@ export function buildDecor(city: City, crowd: Crowd): Decor {
     }
   });
   // надувные зазывалы
-  for (const [x, z] of [[-48, 46], [144, 64], [-160, 64], [66, -130], [310, 66]]) {
+  for (const [x, z] of [[-33, 46], [144, 64], [-160, 64], [66, -130], [310, 66]]) {
     const g = new THREE.Group();
     const mat = new THREE.MeshLambertMaterial({ color: pick(colors) });
     const segs = Array.from({ length: 6 }, (_, i) => {

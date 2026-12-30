@@ -212,7 +212,7 @@ export default function MapView({ game, overview }: { game: Game; overview: bool
           g.beginPath();
           g.roundRect(p.x - 5 * u, p.y - 5 * u, 10 * u, 10 * u, 3 * u);
           g.fill();
-          g.fillStyle = s === "g" ? "#34d399" : s === "y" ? "#fbbf24" : "#f43f5e";
+          g.fillStyle = s === "g" ? "#34d399" : s === "y" ? "#e11d48" : "#f43f5e";
           g.beginPath();
           g.arc(p.x, p.y, 3 * u, 0, 7);
           g.fill();

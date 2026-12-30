@@ -291,6 +291,43 @@ function build(kind: string, level: number, spin: ((t: number) => void)[]): THRE
       if (kind === "tower") cyl(g, 0xe2e8f0, 0, floors * 0.6 + 1, 0, 0.05, 1.1);
       break;
     }
+    case "downtown":
+    case "oldtown":
+    case "suburb":
+    case "industrial":
+    case "waterfront":
+    case "country": {
+      // кусочек района и стоянка с шашечками
+      box(g, 0x475569, 0, 0.05, 0.4, 4.4, 0.1, 3.4);
+      if (kind === "downtown") for (let k = 0; k < 3; k++) {
+        const h = 1.4 + ((k + 1) % 3) * 0.8;
+        box(g, [0x38bdf8, 0x818cf8, 0x2dd4bf][k], -1.3 + k * 1.3, h / 2, -0.9, 1, h, 0.9);
+      }
+      else if (kind === "oldtown") {
+        box(g, 0xf1e7d0, -0.6, 0.8, -0.9, 2.2, 1.6, 1);
+        box(g, 0xf1e7d0, 1.2, 1.4, -0.9, 0.9, 2.8, 0.9);
+        mesh(g, new THREE.ConeGeometry(0.75, 1.1, 4), 0x166534, 1.2, 3.3, -0.9).rotation.y = Math.PI / 4;
+      } else if (kind === "suburb") for (let k = 0; k < 3; k++) {
+        box(g, [0xfde68a, 0xfbcfe8, 0xbfdbfe][k], -1.3 + k * 1.3, 0.55, -0.9, 0.95, 1, 0.9);
+        mesh(g, new THREE.ConeGeometry(0.85, 0.7, 4), 0x9f3a2c, -1.3 + k * 1.3, 1.4, -0.9).rotation.y = Math.PI / 4;
+      } else if (kind === "industrial") {
+        box(g, 0x8d5f4c, -0.4, 0.7, -0.9, 2.6, 1.3, 1);
+        for (const x of [1.3, 1.9]) cyl(g, 0x9a3412, x, 1.5, -0.9, 0.2, 2.9);
+      } else if (kind === "waterfront") {
+        box(g, 0x22a7d8, 0, 0.14, -0.9, 4.2, 0.1, 1.4);
+        box(g, 0xf8fafc, 0.2, 0.5, -0.9, 2.2, 0.5, 0.8);
+        box(g, 0xdc2626, -0.2, 1.05, -0.9, 0.9, 0.6, 0.6);
+      } else {
+        box(g, 0xd9c35a, 0, 0.14, -0.9, 4.2, 0.1, 1.4);
+        box(g, 0xb91c1c, -0.8, 0.8, -0.9, 1.5, 1.2, 1);
+        cyl(g, 0xcbd5e1, 1, 1.3, -0.9, 0.45, 2.3);
+      }
+      for (let k = 0; k < level; k++) {
+        box(g, 0xfacc15, -1.3 + k * 1.3, 0.4, 1.1, 0.9, 0.38, 1.4);
+        box(g, 0x1f2937, -1.3 + k * 1.3, 0.72, 1.05, 0.75, 0.3, 0.75);
+      }
+      break;
+    }
     default: // водитель
       box(g, 0x2563eb, 0, 1.3, 0, 1, 1.2, 0.6);
       mesh(g, new THREE.IcosahedronGeometry(0.45, 1), 0xf1c7a3, 0, 2.35, 0);

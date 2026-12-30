@@ -12,7 +12,7 @@ function Bar({ icon, value, color }: { icon: string; value: number; color?: stri
     <div className="flex items-center gap-1 text-slate-400">
       {icon === "N" ? <span className="w-[11px] text-center text-[9px] font-black text-sky-300">N</span> : <Icon name={icon} size={11} />}
       <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/10">
-        <div className={`h-full ${color ?? (value < 25 ? "animate-pulse bg-rose-400" : value < 55 ? "bg-amber-400" : "bg-emerald-400")}`} style={{ width: `${Math.min(100, value)}%` }} />
+        <div className={`h-full ${color ?? (value < 25 ? "animate-pulse bg-rose-400" : value < 55 ? "bg-orange-400" : "bg-emerald-400")}`} style={{ width: `${Math.min(100, value)}%` }} />
       </div>
     </div>
   );
@@ -79,7 +79,7 @@ export default function Dashboard({ game, touch }: { game: Game; touch: boolean 
             { icon: "biz", on: game.navGarage, act: () => game.toggleGarageNav(), title: "Маршрут в гараж" },
           ].map((b) => (
             <button key={b.title} title={b.title} onClick={(e) => { b.act(); e.currentTarget.blur(); }}
-              className={`flex h-5 w-5 items-center justify-center rounded-md ring-1 ring-white/10 ${b.on ? "bg-amber-400 text-[#14161b]" : "bg-[#10131a]/90 text-slate-200"}`}>
+              className={`flex h-5 w-5 items-center justify-center rounded-md ring-1 ring-white/10 ${b.on ? "bg-accent-400 text-white" : "bg-[#10131a]/90 text-slate-200"}`}>
               <Icon name={b.icon} size={12} />
             </button>
           ))}
@@ -92,7 +92,7 @@ export default function Dashboard({ game, touch }: { game: Game; touch: boolean 
               <span className="min-w-0 flex-1 truncate text-right text-slate-300">{t.name}</span>
             </>
           ) : (
-            <span className="text-slate-400">Свободная езда · пробки {jams}/10</span>
+            <span className="text-slate-300">Пробки {jams}/10</span>
           )}
         </div>
       </div>

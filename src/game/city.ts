@@ -11,6 +11,7 @@ import { createDensifier } from "./density";
 import { buildLandmarks, FERRIS } from "./landmarks";
 import { LAUNCH_LOT, buildRoofBlocks, isRoofCell } from "./rooftops";
 import { makeSpot, project, type Spot } from "./nav";
+import { LOT_D, LOT_W, planVenues, type Lot } from "./venues";
 
 export interface SignalVisuals {
   lamps: THREE.InstancedMesh;
@@ -46,8 +47,10 @@ export interface City {
   anchors: Anchor[];
   snowProps: THREE.Group;
   fountains: V2[];
-  /** держит двор с трамплином пустым, пока расставляется декор */
-  lotGuard: Obstacle;
+  /** держат участки пустыми, пока расставляется декор */
+  guards: Obstacle[];
+  /** здания, в которые можно въехать */
+  venues: Lot[];
   animate: (t: number, dt: number) => void;
 }
 
@@ -452,21 +455,9 @@ export function buildCity(): City {
     footprints.push({ x0: cx - 10, x1: cx + 10, z0: cz - 5, z1: cz + 5, tone: 2 });
   }
 
-  // гараж: открытые ворота смотрят на улицу
-  {
-    const cx = -47;
-    b.flat(GARAGE_PAD.x0 - 1, GARAGE_PAD.x1 + 1, 34, Z[4] - 7.9, 0.15, [0.7, 0.72, 0.78], GROUND.concrete);
-    for (const dx of [-7, 7]) b.box(cx + dx, 0, 40, 0.8, 5.2, 9, rgb(0x334155));
-    b.box(cx, 0, 35.8, 14.8, 5.2, 0.8, rgb(0x334155));
-    b.box(cx, 5.2, 40, 15.6, 0.6, 9.8, rgb(0xf59e0b));
-    b.box(cx, 5.8, 40, 8, 1.4, 0.5, rgb(0x1f2937));
-    for (let x = -3; x <= 3; x += 1.5) b.box(cx + x, 6.1, 40.3, 0.8, 0.8, 0.1, rgb(x % 3 ? 0xfacc15 : 0xf8fafc));
-    for (let x = -5; x <= 5; x += 2) b.box(cx + x, 0.16, 46.5, 1, 0.03, 0.4, YELLOW);
-    world.box(cx - 7.5, cx - 6.5, 35.5, 44.5);
-    world.box(cx + 6.5, cx + 7.5, 35.5, 44.5);
-    world.box(cx - 7.5, cx + 7.5, 35.3, 36.3);
-    footprints.push({ x0: cx - 8, x1: cx + 8, z0: 35, z1: 48, tone: 2 });
-  }
+  // подъездная площадка гаража (само здание строится в venues.ts)
+  b.flat(GARAGE_PAD.x0 - 1, GARAGE_PAD.x1 + 1, 48, Z[4] - 7.9, 0.15, [0.7, 0.72, 0.78], GROUND.concrete);
+  for (let x = -5; x <= 5; x += 2) b.box(-47 + x, 0.16, 47.6, 1, 0.03, 0.4, YELLOW);
   // площадь с фонтаном
   const fountain = (x: number, z: number, r: number) => {
     for (let k = 0; k < 14; k++) {
@@ -480,7 +471,7 @@ export function buildCity(): City {
     fountains.push({ x, z });
   };
   fountain(-32, 28, 4);
-  anchors.push({ x: -46, z: 40, kind: "plaza", title: "на Тверской площади" }, { x: -18, z: 16, kind: "plaza", title: "на Тверской площади" });
+  anchors.push({ x: -28, z: 41, kind: "plaza", title: "на Тверской площади" }, { x: -18, z: 16, kind: "plaza", title: "на Тверской площади" });
   for (let k = 0; k < 10; k++) {
     const a = (k / 10) * Math.PI * 2;
     prop(k % 2 ? "lamp" : "flowerbed", -32 + Math.cos(a) * 9, 28 + Math.sin(a) * 9, a, k % 2 ? 0.25 : 0);
@@ -506,7 +497,18 @@ export function buildCity(): City {
   buildRoofBlocks(b, world, footprints);
   b.flat(LAUNCH_LOT.x0, LAUNCH_LOT.x1, LAUNCH_LOT.z0, LAUNCH_LOT.z1 + 1, 0.14, rgb(0xc3cad6), GROUND.concrete);
   for (let z = -104; z < -78; z += 4) b.flat(16, 18, z, z + 2, 0.17, YELLOW);
-  const lotGuard = world.box(LAUNCH_LOT.x0, LAUNCH_LOT.x1, LAUNCH_LOT.z0, LAUNCH_LOT.z1);
+  const guards = [world.box(LAUNCH_LOT.x0, LAUNCH_LOT.x1, LAUNCH_LOT.z0, LAUNCH_LOT.z1), world.box(39.5, 46, -103, -78)];
+  // здания с интерьерами занимают участки раньше жилой застройки
+  const venues = planVenues(free, gh, (r) => {
+    // стены и интерьер непроезжие, площадка перед воротами свободна
+    world.box(r.x0, r.x1, r.z0, r.z1 - 1.9);
+    guards.push(world.box(r.x0, r.x1, r.z1 - 1.9, r.z1 + 3));
+    // со стороны камеры рядом ничего не строим, чтобы интерьер было видно
+    guards.push(world.box(r.x1 + 0.1, r.x1 + 7, r.z0 + 2, r.z1));
+    footprints.push({ ...r, tone: 2 });
+    const y = Math.max(gh(r.x0, r.z0), gh(r.x1, r.z0), gh(r.x0, r.z1), gh(r.x1, r.z1));
+    b.flat(r.x0, r.x1, r.z0, r.z1, y + 0.13, [0.78, 0.8, 0.85], GROUND.concrete);
+  });
   const dense = createDensifier({ b, world, rand, ground: gh, free, footprints, prop, tree: (x, z) => tree(x, z) });
 
   // достопримечательности ставятся раньше домов, чтобы занять свои участки
@@ -720,7 +722,8 @@ export function buildCity(): City {
       const z = p.z + p.dx * side * 6.9;
       // у ворот гаража тротуар пустой
       const gate = (px: number, pz: number) => px > GARAGE_PAD.x0 - 2 && px < GARAGE_PAD.x1 + 2 && pz > 44 && pz < Z[4];
-      if (Math.abs(x - RAIL_X) < 9 || isWater(x, z) || gate(x, z)) continue;
+      const door = (px: number, pz: number) => venues.some((v) => Math.abs(px - v.x) < 5 && pz > v.z + LOT_D / 2 - 1 && pz < v.street);
+      if (Math.abs(x - RAIL_X) < 9 || isWater(x, z) || gate(x, z) || door(x, z)) continue;
       const rot = alongX ? (side > 0 ? Math.PI : 0) : side > 0 ? -H : H;
       const zone = zoneAt(x, z);
       const classic = zone === "oldtown" || zone === "plaza" || zone === "suburb" || zone === "park";
@@ -732,7 +735,7 @@ export function buildCity(): City {
       const q = pointOn(e, s + 8);
       const qx = q.x - q.dz * side * 6.8;
       const qz = q.z + q.dx * side * 6.8;
-      if (rand() < 0.45 && !gate(qx, qz) && !isWater(qx, qz) && !riverDeck(qx, qz) && !canalDeck(qx, qz) && Math.abs(qx - RAIL_X) > 9) {
+      if (rand() < 0.45 && !gate(qx, qz) && !venues.some((v) => Math.abs(qx - v.x) < LOT_W / 2 && qz > v.z && qz < v.street) && !isWater(qx, qz) && !riverDeck(qx, qz) && !canalDeck(qx, qz) && Math.abs(qx - RAIL_X) > 9) {
         const item = pick(["hydrant", "trashCan", "mailbox", "bushRound", "stationBench", "birch"]);
         b.place(item, qx, height(qx, qz) + 0.14, qz, rot, item === "birch" ? 0.65 : 1);
         world.circle(qx, qz, 0.35);
@@ -845,7 +848,7 @@ export function buildCity(): City {
 
   const group = b.build();
   group.add(extra);
-  return { group, world, signals: { lamps, strips: stripMesh, info }, barriers, lampPool, footprints, crosswalks, anchors, snowProps, fountains, lotGuard, animate };
+  return { group, world, signals: { lamps, strips: stripMesh, info }, barriers, lampPool, footprints, crosswalks, anchors, snowProps, fountains, guards, venues, animate };
 }
 
 function glowTexture() {

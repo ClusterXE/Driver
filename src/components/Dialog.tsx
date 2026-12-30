@@ -7,13 +7,13 @@ export default function Dialog({ game }: { game: Game }) {
     <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#0b0d12]/60 p-3 text-white backdrop-blur-sm">
       <div className="flex max-h-full w-full max-w-md flex-col overflow-hidden rounded-3xl bg-[#10131a] shadow-2xl ring-1 ring-white/10">
         <header className="flex items-center gap-3 border-b border-white/10 px-4 py-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-400 text-xl">{d.icon}</span>
+          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-accent-400 text-xl">{d.icon}</span>
           <b className="text-sm">{d.title}</b>
         </header>
         <div className="flex min-h-0 flex-col gap-2 overflow-y-auto p-4 text-[13px] leading-snug">
           {d.lines.map((l, i) =>
             l.from === "sys" ? (
-              <div key={i} className="self-center rounded-lg bg-white/[.05] px-3 py-1.5 text-center text-[12px] text-amber-200">{l.text}</div>
+              <div key={i} className="self-center rounded-lg bg-white/[.05] px-3 py-1.5 text-center text-[12px] text-accent-200">{l.text}</div>
             ) : (
               <div key={i} className={`max-w-[88%] rounded-2xl px-3 py-2 ${l.from === "me" ? "self-end rounded-br-sm bg-blue-500" : "self-start rounded-bl-sm bg-white/[.08]"}`}>{l.text}</div>
             ),

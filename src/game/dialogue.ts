@@ -2,6 +2,7 @@
 // Пока клиент не в машине, он говорит только о себе и об ожидании — дороги он не видит.
 import type { Order, PaxType, WeatherId } from "./economy";
 import { EXTRA_BYE, EXTRA_DRIVER_TALK, EXTRA_HELLO, EXTRA_LINES, EXTRA_THREADS, EXTRA_WAITING } from "./dialogueExtra";
+import { DAYTIME, DRIVER_THOUGHTS, MONOLOGUES, MORE_BYE, MORE_DRIVER_TALK, MORE_HELLO, MORE_LINES, MORE_THREADS, MORE_WAITING, WEATHER_TALK } from "./dialogueMore";
 
 export interface Message {
   id: number;
@@ -44,6 +45,7 @@ function decorate(text: string, mood: number) {
 /** темы, которые водитель заводит сам: [вопрос водителя, ответы пассажира] */
 const DRIVER_TALK: [string, string[]][] = [
   ...EXTRA_DRIVER_TALK,
+  ...MORE_DRIVER_TALK,
   ["Как вам город в этом сезоне?", ["Деревьев стало больше, заметили? Прямо лес.", "Стройки на каждом углу. Город растёт.", "Шары летают, дирижабль летает, а автобус так и не ходит."]],
   ["За городом бывали?", ["В Берёзовке у меня тётя. Кормит до отвала.", "Был в каньоне. Кактус обнял. Больше не обнимаю.", "Ходил к камням в поле. Ничего не понял, но впечатлён."]],
   ["Кем работаете?", ["Дегустатором мороженого. Горло болит, но я держусь.", "Бухгалтером. Не спрашивайте про квартальный отчёт.", "Настраиваю пианино. Город фальшивит.", "Придумываю названия для обоев."]],
@@ -313,6 +315,7 @@ export class Dialogue {
   private threadT = 9;
   private waitT = 0;
   private waited = 0;
+  private ambient = { weather: "clear" as WeatherId, hour: 12, t: 20 };
   private lines: string[] = [];
   private threads: Thread[] = [];
   private said = new Map<ReactKey, number>();
@@ -375,7 +378,7 @@ export class Dialogue {
     this.type = order.type;
     this.waitT = 9;
     this.waited = 0;
-    this.lines = [...WAITING, ...EXTRA_WAITING].sort(() => Math.random() - 0.5);
+    this.lines = [...WAITING, ...EXTRA_WAITING, ...MORE_WAITING].sort(() => Math.random() - 0.5);
     // о погоде клиент знает: он стоит на улице
     if (weather === "rain" || weather === "storm") this.lines.push("Мокну под дождём, поторопитесь ☔");
     if (weather === "snow") this.lines.push("Снеговик уже предлагает мне погреться ⛄");
@@ -391,11 +394,13 @@ export class Dialogue {
     this.aboard = true;
     this.cooldown = 5;
     this.threadT = 8;
-    this.threads = [...THREADS, ...EXTRA_THREADS].sort(() => Math.random() - 0.5);
-    let hello = pick([...HELLO[order.type], ...EXTRA_HELLO[order.type]]).replace("{to}", order.dropoff.name);
+    this.ambient = { weather, hour, t: 17 + Math.random() * 8 };
+    this.threads = [...THREADS, ...EXTRA_THREADS, ...MORE_THREADS].sort(() => Math.random() - 0.5);
+    let hello = pick([...HELLO[order.type], ...EXTRA_HELLO[order.type], ...MORE_HELLO[order.type]]).replace("{to}", order.dropoff.name);
     if (weather === "rain" || weather === "storm") hello += " Ну и льёт! 🌧️";
     else if (weather === "snow") hello += " Бр-р, снег. ❄️";
     else if (hour >= 22 || hour < 5) hello += " Поздно уже… 🌙";
+    else if (Math.random() < 0.5) hello = `${hello} ${pick(DAYTIME(hour))}`.trim();
     const opts: Option[] =
       order.type === "hurry"
         ? [
@@ -488,7 +493,7 @@ export class Dialogue {
     this.mood = Math.max(0, Math.min(100, this.mood + mood));
     this.queue = this.queue.filter((q) => !q.options);
     this.options = [];
-    this.pax(pick(line.by?.[this.type] ?? [...line.text, ...(EXTRA_LINES[key] ?? [])]), 0.35, line.options);
+    this.pax(pick(line.by?.[this.type] ?? [...line.text, ...(EXTRA_LINES[key] ?? []), ...(MORE_LINES[key] ?? [])]), 0.35, line.options);
   }
 
   finish(stars: number, tip: number) {
@@ -497,7 +502,7 @@ export class Dialogue {
     this.aboard = false;
     this.done = true;
     this.request = null;
-    this.push("pax", pick([...BYE[stars - 1], ...EXTRA_BYE[stars - 1]]) + (tip > 0 ? " Вот вам на кофе. ☕" : ""));
+    this.push("pax", pick([...BYE[stars - 1], ...EXTRA_BYE[stars - 1], ...MORE_BYE[stars - 1]]) + (tip > 0 ? " Вот вам на кофе. ☕" : ""));
     if (tip > 0) this.push("sys", `💸 Чаевые: +${tip} ₽`);
   }
 
@@ -549,6 +554,19 @@ export class Dialogue {
       return;
     }
 
+    // между темами: мысли вслух, погода и ворчание водителя
+    if ((this.ambient.t -= dt) <= 0 && idle && this.cooldown <= 0) {
+      this.ambient.t = 22 + Math.random() * 14;
+      const { weather, hour } = this.ambient;
+      const r = Math.random();
+      if (r < 0.4) this.pax(pick(MONOLOGUES[this.type]), 0.6);
+      else if (r < 0.65) this.pax(pick(WEATHER_TALK[weather]), 0.6);
+      else {
+        const mood = weather === "snow" ? "snow" : weather === "rain" || weather === "storm" ? "wet" : hour >= 21 || hour < 6 ? "night" : "day";
+        this.queue.push({ from: "me", text: pick(DRIVER_THOUGHTS[mood]), delay: 0.6 });
+      }
+      return;
+    }
     if ((this.threadT -= dt) <= 0 && idle && this.cooldown <= 0) {
       if (Math.random() < 0.3) {
         const [q, answers] = pick(DRIVER_TALK);
@@ -588,5 +606,5 @@ export class Dialogue {
 
 const WOMEN = /^(Анна|Мария|Елена|Алина|Вера|Галина|Ксения|Зарина|Помощница|Диктор|Ольга|Марина)/;
 /** каким голосом говорит персонаж */
-export const roleOf = (name: string): "man" | "woman" | "villain" =>
-  WOMEN.test(name) ? "woman" : /Дон|Бэтмен|Великан/.test(name) ? "villain" : "man";
+export const roleOf = (name: string): "driver" | "man" | "woman" | "villain" =>
+  name === "Вы" ? "driver" : WOMEN.test(name) ? "woman" : /Дон|Бэтмен|Великан/.test(name) ? "villain" : "man";

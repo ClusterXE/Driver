@@ -14,7 +14,7 @@ export default function LevelBadge({ game }: { game: Game }) {
       <span className="relative z-10 flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#10131a] shadow-lg">
         <svg viewBox="0 0 48 48" className="absolute inset-0 -rotate-90">
           <circle cx="24" cy="24" r={R} fill="none" stroke="#ffffff1f" strokeWidth="4" />
-          <circle cx="24" cy="24" r={R} fill="none" stroke={info.blocked ? "#fb7185" : "#fbbf24"} strokeWidth="4" strokeLinecap="round" strokeDasharray={`${L * info.progress} ${L}`} />
+          <circle cx="24" cy="24" r={R} fill="none" stroke={info.blocked ? "#fb7185" : "#e11d48"} strokeWidth="4" strokeLinecap="round" strokeDasharray={`${L * info.progress} ${L}`} />
         </svg>
         <b className="text-lg tabular-nums leading-none">{info.level}</b>
       </span>

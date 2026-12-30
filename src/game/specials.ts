@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { person, type Person } from "./crowd";
 import { signBoard } from "./decor";
 import type { Game } from "./engine";
+import { makeItem, waveItem, type ItemKind } from "./items";
 import { BOUNDS, EDGES, height, pointOn } from "./map";
 import { findRoute, project, randomSpot, type Spot } from "./nav";
 
@@ -51,7 +52,7 @@ export const STORIES: Record<SpecialId, string[]> = {
   dino: [
     "Один профессор уговорил меня разогнаться до восьмидесяти восьми.",
     "Вспышка — и вокруг вулканы. А в зеркале заднего вида тираннозавр!",
-    "Он откусил мне антенну. Вернулись на тех же кристаллах, что собрали по дороге.",
+    "Он откусил мне антенну. Вернулись на тех же хроночасах, что собрали по дороге.",
   ],
   hero: [
     "Видели новости? Автобус без тормозов и пожар на одной улице.",
@@ -255,7 +256,7 @@ export class Special {
       g.env.mood = { sky: 0x08261f, sun: 0x66ffc2, sunI: 0.75, amb: 0x5fae98, ambI: 1.4, fog: 0.2, storm: false, rain: false };
       this.speedMul = 1.35;
       for (let i = 0; i < 4; i++) this.ufos.push(this.spawnUfo(i, 3));
-      this.nextPickup(0x4ade80);
+      this.nextPickup("battery");
       this.setStage(1, "Соберите 8 энергоячеек, не попадая под лучи", 150);
     } else if (id === "dino") {
       this.speedMul = 1.55;
@@ -340,16 +341,10 @@ export class Special {
     return { g, x: pl.x + Math.cos(i * 1.6) * 30, z: pl.z + Math.sin(i * 1.6) * 30, p: i * 2.1 };
   }
 
-  private nextPickup(color: number) {
+  private nextPickup(kind: ItemKind) {
     if (this.pickup) this.group.remove(this.pickup);
     this.goal = this.roadSpot(35, 90);
-    const g = new THREE.Group();
-    const core = new THREE.Mesh(new THREE.OctahedronGeometry(1.1), basic(color));
-    core.position.y = 2.2;
-    core.name = "core";
-    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 16, 16, 1, true), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
-    pillar.position.y = 8;
-    g.add(core, pillar);
+    const g = makeItem(kind, 1.5);
     g.position.set(this.goal.x, height(this.goal.x, this.goal.z), this.goal.z);
     this.group.add(g);
     this.pickup = g;
@@ -481,9 +476,7 @@ export class Special {
     }
     if (this.time !== null && (this.time -= dt) <= 0) return this.fail("время вышло");
     if (this.pickup) {
-      const core = this.pickup.getObjectByName("core")!;
-      core.rotation.y += dt * 3;
-      core.position.y = 2.2 + Math.sin(this.t * 3) * 0.4;
+      waveItem(this.pickup, this.t, 0, 2.2);
     }
     if (this.def.id === "ghosts") this.updateGhosts(dt);
     else if (this.def.id === "aliens") this.updateAliens(dt);
@@ -625,9 +618,9 @@ export class Special {
         this.caught++;
         this.game.audio.play("cash");
         this.game.stunts.burst(this.goal.x, height(this.goal.x, this.goal.z) + 3, this.goal.z, 60);
-        if (this.caught < 8) this.nextPickup(0x4ade80);
+        if (this.caught < 8) this.nextPickup("battery");
         else {
-          this.nextPickup(0xf43f5e);
+          this.nextPickup("probe");
           const mother = this.spawnUfo(9, 11);
           mother.x = this.goal!.x;
           mother.z = this.goal!.z;
@@ -659,9 +652,9 @@ export class Special {
         this.spawnRex();
         this.zoom = 1.3;
         this.phase = true;
-        this.nextPickup(0x60a5fa);
-        this.say("Сработало! Мезозой! А это… ох. Собираем хронокристаллы, и быстро!");
-        this.setStage(2, "Соберите 5 хронокристаллов и не дайтесь тираннозавру", 110);
+        this.nextPickup("hourglass");
+        this.say("Сработало! Мезозой! А это… ох. Собираем песочные часы времени, и быстро!");
+        this.setStage(2, "Соберите 5 хроночасов и не дайтесь тираннозавру", 110);
         this.game.chat.react("dino");
       }
       return;
@@ -701,12 +694,12 @@ export class Special {
       this.game.toast(`🦖 Укус! Прочности осталось: ${this.shields}`, "bad");
       if (this.shields <= 0) return this.fail("тираннозавр пообедал машиной");
     }
-    this.counter = `Кристаллы ${this.caught} из 5 · прочность ${"❤".repeat(this.shields)}`;
+    this.counter = `Хроночасы ${this.caught} из 5 · прочность ${"❤".repeat(this.shields)}`;
     this.progress = this.caught / 5;
     if (this.goal && this.dist(this.goal) < 6) {
       this.caught++;
       this.game.audio.play("cash");
-      if (this.caught < 5) this.nextPickup(0x60a5fa);
+      if (this.caught < 5) this.nextPickup("hourglass");
       else {
         this.game.audio.play("zap");
         this.say("Домой! Держитесь… Есть! Наше время. Только пахнет динозавром.");

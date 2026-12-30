@@ -310,6 +310,18 @@ export interface SaveData {
   dailyDone: number;
   /** сколько игровых минут ещё идёт рекламная акция */
   promo: number;
+  /** открытая сложность челленджей и выигранные кубки */
+  tiers: Record<string, number>;
+  cups: string[];
+  /** стоянки в районах, 0..3 */
+  districts: Record<string, number>;
+  /** действующие контракты и сколько всего выполнено */
+  contracts: { id: string; from: number }[];
+  contractsDone: number;
+  /** пробег по машинам в метрах — мастерство */
+  mileage: Record<string, number>;
+  /** чистота машины 0..100 */
+  clean: number;
 }
 
 /** Уровень таксопарка: растёт от поездок и заданий, поднимает тариф */
@@ -352,6 +364,13 @@ export const newSave = (): SaveData => ({
   medals: {},
   dailyDone: 0,
   promo: 0,
+  tiers: {},
+  cups: [],
+  districts: {},
+  contracts: [],
+  contractsDone: 0,
+  mileage: {},
+  clean: 100,
 });
 
 const KEY = "taxi-tycoon-save-v1";

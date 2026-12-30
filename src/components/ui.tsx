@@ -36,7 +36,7 @@ export function Btn({ onClick, children, tone = "ghost", disabled, className = "
 }) {
   const tones = {
     ghost: "bg-white/[.06] hover:bg-white/[.12] text-slate-100 ring-1 ring-inset ring-white/10",
-    accent: "bg-amber-400 hover:bg-amber-300 text-[#14161b]",
+    accent: "bg-accent-500 hover:bg-accent-400 text-white",
     good: "bg-emerald-400/15 hover:bg-emerald-400/25 text-emerald-300 ring-1 ring-inset ring-emerald-400/30",
     bad: "bg-rose-500/10 hover:bg-rose-500/25 text-rose-300 ring-1 ring-inset ring-rose-400/25",
   };
@@ -53,7 +53,7 @@ export function Btn({ onClick, children, tone = "ghost", disabled, className = "
 }
 
 export const Stars = ({ n }: { n: number }) => (
-  <span className="tracking-widest text-amber-400">
+  <span className="tracking-widest text-accent-400">
     {"★".repeat(Math.round(n))}
     <span className="text-white/15">{"★".repeat(5 - Math.round(n))}</span>
   </span>
