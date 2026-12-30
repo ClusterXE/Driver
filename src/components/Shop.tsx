@@ -9,7 +9,7 @@ import { Btn, money } from "./ui";
 function Preview({ kind, level = 1 }: { kind: string; level?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => mountPreview(ref.current!, kind, level), [kind, level]);
-  return <canvas ref={ref} className="h-28 w-full rounded-xl bg-gradient-to-b from-sky-400/15 to-white/[.02] object-contain" />;
+  return <canvas ref={ref} className="h-32 w-full shrink-0 rounded-xl bg-[radial-gradient(ellipse_at_50%_85%,rgba(251,191,36,.18),rgba(56,189,248,.08)_55%,transparent)] object-contain" />;
 }
 
 function Card({ kind, level, title, desc, children }: { kind: string; level?: number; title: string; desc: string; children: ReactNode }) {
@@ -35,25 +35,44 @@ function Buy({ game, cost, onClick, label = "Купить" }: { game: Game; cost
   );
 }
 
-/** Карточка с тремя уровнями прокачки */
+/** Карточка с тремя уровнями прокачки: уровень можно выбрать и посмотреть, что он даст */
 function LevelCard({ game, item, level, onBuy }: { game: Game; item: ShopItem<string>; level: number; onBuy: () => void }) {
+  const [picked, setPicked] = useState<number | null>(null);
+  const sel = picked ?? Math.min(2, level);
+  const owned = sel < level;
   return (
-    <Card kind={item.id} level={Math.min(3, level + 1)} title={`${item.icon} ${item.name}`} desc={item.desc}>
-      <ul className="space-y-1">
-        {item.levels.map((text, i) => (
-          <li key={text} className={`flex gap-2 rounded-lg px-2 py-1 text-[10px] ${i < level ? "bg-emerald-400/15 text-emerald-200" : i === level ? "bg-white/[.06] text-slate-100 ring-1 ring-amber-400/60" : "text-slate-500"}`}>
-            <b className="w-9 shrink-0">{i < level ? "✓ " : ""}{i + 1} лвл</b>
-            <span className="flex-1">{text}</span>
-            {i > level && <span className="tabular-nums">{money(item.cost[i])}</span>}
-          </li>
+    <Card kind={item.id} level={sel + 1} title={`${item.icon} ${item.name}`} desc={item.desc}>
+      <div className="grid grid-cols-3 gap-1">
+        {[0, 1, 2].map((i) => (
+          <button key={i} onClick={(e) => { setPicked(i); e.currentTarget.blur(); }}
+            className={`rounded-lg py-1 text-[10px] font-bold ring-1 transition ${sel === i ? "ring-amber-400" : "ring-transparent"} ${i < level ? "bg-emerald-400/20 text-emerald-200" : "bg-white/[.06] text-slate-300 hover:bg-white/10"}`}>
+            {i < level ? "✓ " : ""}{i + 1} лвл
+          </button>
         ))}
-      </ul>
-      {level >= 3 ? (
-        <div className="mt-auto rounded-md py-2 text-center text-[11px] font-semibold text-emerald-300 ring-1 ring-emerald-400/30">Максимальный уровень</div>
+      </div>
+      <div className="min-h-[46px] rounded-lg bg-black/25 px-2 py-1.5 text-[11px] leading-snug">
+        <div className="text-[9px] uppercase tracking-wider text-slate-500">{sel + 1} уровень даёт</div>
+        <div className="font-semibold text-slate-100">{item.levels[sel]}</div>
+      </div>
+      {owned ? (
+        <div className="mt-auto rounded-md py-2 text-center text-[11px] font-semibold text-emerald-300 ring-1 ring-emerald-400/30">{level >= 3 ? "Максимальный уровень" : "Уже куплено"}</div>
+      ) : sel === level ? (
+        <Buy game={game} cost={item.cost[level]} onClick={() => { setPicked(null); onBuy(); }} label={`Купить ${level + 1} лвл`} />
       ) : (
-        <Buy game={game} cost={item.cost[level]} onClick={onBuy} label={level ? "Улучшить" : "Купить"} />
+        <div className="mt-auto rounded-md py-2 text-center text-[11px] text-slate-500 ring-1 ring-white/10">{money(item.cost[sel])} · сначала {sel} лвл</div>
       )}
     </Card>
+  );
+}
+
+function Rank({ game }: { game: Game }) {
+  const r = game.rank;
+  return (
+    <div className="flex items-center gap-3 border-b border-white/10 bg-white/[.02] px-4 py-2 text-[11px]">
+      <b className="whitespace-nowrap">Таксопарк {r.level} ур. · {r.title}</b>
+      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10"><div className="h-full bg-amber-400" style={{ width: `${r.progress * 100}%` }} /></div>
+      <span className="whitespace-nowrap text-slate-400">{r.next ? `${r.xp}/${r.next} опыта` : "максимум"} · тариф +{Math.round((r.bonus - 1) * 100)}%</span>
+    </div>
   );
 }
 
@@ -76,6 +95,7 @@ export default function Shop({ game }: { game: Game }) {
           </div>
           <Btn onClick={() => game.setShop(false)}>✕ Закрыть (B)</Btn>
         </header>
+        <Rank game={game} />
         <div className="grid min-h-0 flex-1 auto-rows-max grid-cols-1 gap-3 overflow-y-auto p-4 sm:grid-cols-2 lg:grid-cols-3">
           {page === "biz" && (
             <>

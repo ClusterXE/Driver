@@ -1,5 +1,18 @@
 import type { V2 } from "./map";
-import { findRoute, randomSpot, type Spot } from "./nav";
+import { findRoute, makeSpot, project, randomSpot, type Spot } from "./nav";
+
+const COUNTRY_POINTS: [number, number, string][] = [
+  [478, 80, "дер. Берёзовка, дом у колодца"],
+  [560, 10, "Аэропорт «Южный», терминал"],
+  [342, 34, "Ферма дяди Вити"],
+  [614, 92, "Турбаза «Озеро»"],
+];
+function countrySpot(skip?: Spot): Spot {
+  const list = COUNTRY_POINTS.filter((p) => p[2] !== skip?.name);
+  const [x, z, name] = list[Math.floor(Math.random() * list.length)];
+  const pr = project({ x, z });
+  return { ...makeSpot(pr.edge, pr.s), name };
+}
 
 export interface CarDef {
   id: string;
@@ -25,7 +38,7 @@ export const CARS: CarDef[] = [
   { id: "business", name: "Седан «Бизнес»", model: "car_sedan", price: 70000, maxSpeed: 30, accel: 12, brake: 23, grip: 11, fuel: 0.022, mult: 1.8, comfort: 0.45, desc: "VIP-клиенты довольны" },
 ];
 
-export type UpgradeId = "engine" | "brakes" | "suspension" | "tank" | "climate" | "audio";
+export type UpgradeId = "engine" | "brakes" | "suspension" | "tank" | "climate" | "audio" | "nitro" | "tires" | "armor";
 export interface ShopItem<Id> {
   id: Id;
   name: string;
@@ -36,15 +49,18 @@ export interface ShopItem<Id> {
   levels: [string, string, string];
 }
 export const UPGRADES: ShopItem<UpgradeId>[] = [
+  { id: "nitro", name: "Нитро-система", icon: "🚀", desc: "Баллоны под капотом. Жмите Shift.", cost: [2200, 5500, 12000], levels: ["запас +35%, зарядка +30%", "запас +70%, зарядка +60%", "запас вдвое, зарядка +90%"] },
+  { id: "tires", name: "Дрифт-резина", icon: "🛞", desc: "Пробел + поворот: управляемый занос.", cost: [1600, 4200, 9500], levels: ["деньги за дрифт +50%", "деньги +100%, занос стабильнее", "деньги +150%, нитро от дрифта вдвое"] },
+  { id: "armor", name: "Бронеплёнка", icon: "🛡️", desc: "Меньше урона от аварий и пуль.", cost: [2000, 5000, 10000], levels: ["урон −20%", "урон −40%", "урон −60%"] },
   { id: "engine", name: "Двигатель", icon: "⚙️", desc: "Бодрее стартует и разгоняется.", cost: [2500, 6000, 14000], levels: ["+10% разгон", "+20% разгон", "+30% разгон"] },
   { id: "brakes", name: "Тормоза", icon: "🛑", desc: "Короче тормозной путь.", cost: [1500, 4000, 9000], levels: ["+12% торможение", "+24% торможение", "+36% торможение"] },
-  { id: "suspension", name: "Подвеска", icon: "🛞", desc: "Пассажир меньше чувствует манёвры.", cost: [2000, 5000, 11000], levels: ["мягкость +12%", "мягкость +24%", "мягкость +36%"] },
+  { id: "suspension", name: "Подвеска", icon: "🔩", desc: "Пассажир меньше чувствует манёвры.", cost: [2000, 5000, 11000], levels: ["мягкость +12%", "мягкость +24%", "мягкость +36%"] },
   { id: "tank", name: "Эко-мотор", icon: "⛽", desc: "Топлива уходит меньше.", cost: [1800, 4500, 8000], levels: ["−18% расход", "−36% расход", "−54% расход"] },
   { id: "climate", name: "Климат-контроль", icon: "❄️", desc: "Уют в салоне в непогоду.", cost: [1500, 3500, 7000], levels: ["+15% чаевые в непогоду", "+30% чаевые в непогоду", "+45% чаевые в непогоду"] },
   { id: "audio", name: "Аудиосистема", icon: "🔊", desc: "Хороший звук поднимает чаевые.", cost: [1200, 3000, 6000], levels: ["+8% чаевые с радио", "+16% чаевые с радио", "+24% чаевые с радио"] },
 ];
 
-export type BizId = "dispatch" | "wash" | "service" | "station" | "ads";
+export type BizId = "dispatch" | "wash" | "service" | "station" | "ads" | "cafe" | "airport";
 export const BUSINESS: (ShopItem<BizId> & { income: number[] })[] = [
   { id: "dispatch", name: "Диспетчерская", icon: "📡", desc: "Ловит больше заказов по городу.", cost: [3000, 9000, 20000], income: [0, 0, 0, 0],
     levels: ["заказы на 20% чаще", "+35% чаще, 4 заказа в списке", "+50% чаще, тариф +5%"] },
@@ -57,6 +73,12 @@ export const BUSINESS: (ShopItem<BizId> & { income: number[] })[] = [
   { id: "ads", name: "Рекламный щит", icon: "📢", desc: "Узнаваемый бренд берёт дороже.", cost: [2500, 7000, 16000], income: [0, 0, 0, 0],
     levels: ["тариф +4%", "тариф +8%", "тариф +12%"] },
 ];
+BUSINESS.push(
+  { id: "cafe", name: "Кофейня для таксистов", icon: "☕", desc: "Пассажирам стаканчик в дорогу, вам выручка.", cost: [3500, 9500, 21000], income: [0, 50, 110, 210],
+    levels: ["50 ₽/ч, чаевые +10%", "110 ₽/ч, чаевые +20%", "210 ₽/ч, чаевые +30%"] },
+  { id: "airport", name: "Трансфер в аэропорт", icon: "✈️", desc: "Договор с аэропортом на загородные поездки.", cost: [5000, 13000, 28000], income: [0, 30, 70, 140],
+    levels: ["загород чаще, тариф +10%", "ещё чаще, тариф +20%", "постоянный поток, тариф +30%"] },
+);
 export const OFFICE_ITEM: ShopItem<"office"> = {
   id: "office", name: "Офис таксопарка", icon: "🏢", desc: "Места для наёмных водителей — они зарабатывают сами.", cost: [0, 8000, 25000],
   levels: ["2 водителя", "5 водителей", "8 водителей"],
@@ -127,6 +149,8 @@ export function makeOrder(opts: {
   /** надбавка от своего бизнеса */
   bonus?: number;
   demand?: (p: V2) => { title: string; mult: number } | null;
+  /** уровень трансфера в аэропорт */
+  airport?: number;
 }): Order {
   let pickup = randomSpot();
   for (let k = 0; k < 40; k++) {
@@ -134,8 +158,14 @@ export function makeOrder(opts: {
     if (d > 35 && d < 190) break;
     pickup = randomSpot();
   }
+  // из-за города чаще берём загородных клиентов
+  if (opts.from.x > 215 && Math.random() < 0.7) pickup = countrySpot();
   let dropoff = randomSpot();
   for (let k = 0; k < 40 && Math.hypot(pickup.x - dropoff.x, pickup.z - dropoff.z) < 110; k++) dropoff = randomSpot();
+  const air = opts.airport ?? 0;
+  if (pickup.x < 200 && Math.random() < 0.18 + air * 0.07) dropoff = countrySpot(pickup);
+  const country = pickup.x > 200 || dropoff.x > 200;
+  const countryMult = country ? 1.3 + air * 0.1 : 1;
   const distance = findRoute(pickup, Math.PI / 2, dropoff).length;
 
   const night = opts.hour >= 22 || opts.hour < 5;
@@ -150,7 +180,7 @@ export function makeOrder(opts: {
   const base = 120 + distance * 1.2;
   const rm = opts.rating >= 4.7 ? 1.12 : opts.rating < 3.5 ? 0.85 : 1;
   const ev = opts.demand?.(pickup) ?? null;
-  const fare = Math.round((base * t.mult * w.price * p.fare * opts.car.mult * rm * (ev?.mult ?? 1) * (opts.bonus ?? 1)) / 10) * 10;
+  const fare = Math.round((base * t.mult * w.price * p.fare * opts.car.mult * rm * (ev?.mult ?? 1) * (opts.bonus ?? 1) * countryMult) / 10) * 10;
   const x = (v: number) => "×" + v.toFixed(2);
   const breakdown = [
     { label: `Подача + ${Math.round(distance)} м`, value: Math.round(base) + " ₽" },
@@ -158,10 +188,11 @@ export function makeOrder(opts: {
     { label: w.label, value: x(w.price) },
     { label: "Класс авто", value: x(opts.car.mult) },
   ];
+  if (country) breakdown.push({ label: "Загородная поездка", value: x(countryMult) });
   if (p.fare !== 1) breakdown.push({ label: p.label, value: x(p.fare) });
   if (rm !== 1) breakdown.push({ label: "Ваш рейтинг", value: x(rm) });
   if (ev) breakdown.push({ label: ev.title, value: x(ev.mult) });
-  if (opts.bonus && opts.bonus !== 1) breakdown.push({ label: "Бренд", value: x(opts.bonus) });
+  if (opts.bonus && opts.bonus !== 1) breakdown.push({ label: "Бренд и уровень", value: x(opts.bonus) });
 
   return {
     id: nextId++,
@@ -193,6 +224,19 @@ export interface SaveData {
   health: number;
   business: Record<BizId, number>;
   autoAccept: boolean;
+  missionsDone: string[];
+  jumps: number;
+  drift: number;
+}
+
+/** Уровень таксопарка: растёт от поездок и заданий, поднимает тариф */
+const RANKS: [number, string][] = [[0, "Новичок"], [8, "Бомбила"], [20, "Профи"], [40, "Ас"], [70, "Легенда"], [120, "Хозяин города"]];
+export function companyRank(s: SaveData) {
+  const xp = s.rides + s.missionsDone.length * 4;
+  let level = 0;
+  while (level + 1 < RANKS.length && xp >= RANKS[level + 1][0]) level++;
+  const next = RANKS[level + 1]?.[0];
+  return { level: level + 1, title: RANKS[level][1], xp, next, progress: next ? (xp - RANKS[level][0]) / (next - RANKS[level][0]) : 1, bonus: 1 + level * 0.03 };
 }
 
 export const newSave = (): SaveData => ({
@@ -201,7 +245,7 @@ export const newSave = (): SaveData => ({
   minutes: 8 * 60,
   owned: ["start"],
   car: "start",
-  upgrades: { engine: 0, brakes: 0, suspension: 0, tank: 0, climate: 0, audio: 0 },
+  upgrades: { engine: 0, brakes: 0, suspension: 0, tank: 0, climate: 0, audio: 0, nitro: 0, tires: 0, armor: 0 },
   drivers: [],
   office: 0,
   ratings: [],
@@ -209,15 +253,22 @@ export const newSave = (): SaveData => ({
   tips: 0,
   fuel: 100,
   health: 100,
-  business: { dispatch: 0, wash: 0, service: 0, station: 0, ads: 0 },
+  business: { dispatch: 0, wash: 0, service: 0, station: 0, ads: 0, cafe: 0, airport: 0 },
   autoAccept: false,
+  missionsDone: [],
+  jumps: 0,
+  drift: 0,
 });
 
 const KEY = "taxi-tycoon-save-v1";
 export function loadSave(): SaveData | null {
   try {
     const s = localStorage.getItem(KEY);
-    return s ? { ...newSave(), ...JSON.parse(s) } : null;
+    if (!s) return null;
+    const base = newSave();
+    const old = JSON.parse(s);
+    // в старых сохранениях нет новых прокачек и бизнесов
+    return { ...base, ...old, upgrades: { ...base.upgrades, ...old.upgrades }, business: { ...base.business, ...old.business } };
   } catch {
     return null;
   }

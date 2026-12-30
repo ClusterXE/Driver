@@ -5,15 +5,20 @@ import { STATION, STATION_PAD, buildCity, type City } from "./city";
 import { Crowd, person, type Person } from "./crowd";
 import { Dialogue } from "./dialogue";
 import {
-  BUSINESS, CARS, DRIVER_DAILY, DRIVER_NAMES, LICENSE_DAILY, PAX, UPGRADES, WEATHER, avgRating, driverIncome, hireCost, loadSave,
+  BUSINESS, CARS, companyRank, DRIVER_DAILY, DRIVER_NAMES, LICENSE_DAILY, PAX, UPGRADES, WEATHER, avgRating, driverIncome, hireCost, loadSave,
   makeOrder, newSave, officeCost, officeSlots, storeSave, timeInfo, type BizId, type Order, type SaveData, type UpgradeId, type WeatherId,
 } from "./economy";
 import { Environment } from "./environment";
 import { CityLife, type CityEvent } from "./events";
 import { Incidents, type SurpriseType } from "./incidents";
+import { buildDecor, signBoard, type Decor } from "./decor";
+import { MISSIONS, figure, type Mission } from "./missions";
+import { Pursuit, type PursuitEvents } from "./pursuit";
+import { RAMP_H, RAMP_LEN, RING_Y, Stunts, type Ramp } from "./stunts";
+import { openSupport, type Dialog } from "./support";
 import { EDGES, NODES, RAIL_X, ROAD_HALF, X, Z, height, lightState, onCanalBridge, onRiverBridge, pointOn, RIVER, zoneOf } from "./map";
 import {
-  connector, endNode, findRoute, headingDir, lanePoints, legTangent, nextManeuver, orientSpot, project, trimAt,
+  connector, endNode, findRoute, headingDir, lanePoints, makeSpot, legTangent, nextManeuver, orientSpot, project, trimAt,
   turnAngle, type Leg, type Maneuver, type Route, type Spot,
 } from "./nav";
 import { Path, Traffic } from "./traffic";
@@ -21,7 +26,15 @@ import { Path, Traffic } from "./traffic";
 export type Phase = "toPickup" | "boarding" | "riding" | "leaving";
 export type ControlMode = "full" | "turns";
 export type TurnKind = "left" | "straight" | "right";
-export type PhoneTab = "orders" | "nav" | "radio" | "biz";
+export type PhoneTab = "orders" | "nav" | "quests" | "radio" | "biz";
+
+export interface ActiveMission {
+  def: Mission;
+  i: number;
+  left: number | null;
+  spot: Spot;
+  hits: number;
+}
 
 export interface Penalty {
   text: string;
@@ -117,6 +130,28 @@ export class Game {
   private crowd!: Crowd;
   incidents!: Incidents;
   shopOpen = false;
+  dialog: Dialog | null = null;
+  mission: ActiveMission | null = null;
+  nitro = 100;
+  boosting = false;
+  /** внимание полиции, 0..100 */
+  heat = 0;
+  wanted: { t: number; bust: number; far: number } | null = null;
+  driftScore = 0;
+  private driftK = 0;
+  private driftIdle = 0;
+  private yawVel = 0;
+  private air: { y: number; vy: number } | null = null;
+  private lift = 0;
+  private onRamp: Ramp | null = null;
+  private bounce = 0;
+  private stunts!: Stunts;
+  pursuit!: Pursuit;
+  private decor!: Decor;
+  private props = new THREE.Group();
+  private supportT = 0;
+  private support: (() => void) | null = null;
+  private offerT = 0;
   private autoT = 0;
   private turnWait = 0;
   private jamSeen = new Set<number>();
@@ -149,7 +184,7 @@ export class Game {
   private accum = { income: 0, incomeMin: 0 };
   private camFocus = new THREE.Vector3(START.x, 0, START.z);
   private zoomIndex = 1;
-  private viewSize = 44;
+  private viewSize = 36;
   private passenger: Person | null = null;
   private seenEvents = new Set<number>();
   private lastWeather: WeatherId = "clear";
@@ -188,6 +223,10 @@ export class Game {
     this.crowd = new Crowd(this.scene);
     this.life = new CityLife(this.scene, this.city, this.crowd);
     this.incidents = new Incidents(this.scene, this.city, this.traffic);
+    this.decor = buildDecor(this.city, this.crowd);
+    this.stunts = new Stunts(this.scene);
+    this.pursuit = new Pursuit(this.scene);
+    this.scene.add(this.decor.group, this.props);
     this.buildPlayerCar();
     this.buildMarker();
 
@@ -242,6 +281,18 @@ export class Game {
   get hour() {
     return this.save.minutes / 60;
   }
+  get nitroCap() {
+    return 100 * (1 + this.save.upgrades.nitro * 0.333);
+  }
+  get onHighway() {
+    return this.player.x > 200;
+  }
+  get rank() {
+    return companyRank(this.save);
+  }
+  private get armor() {
+    return 1 - this.save.upgrades.armor * 0.2;
+  }
   get kmh() {
     return Math.round(Math.abs(this.player.speed) * 3.6);
   }
@@ -251,6 +302,7 @@ export class Game {
   }
   get target(): Spot | null {
     if (this.navStation) return STATION;
+    if (this.mission) return this.mission.spot;
     if (!this.ride) return null;
     return this.ride.phase === "toPickup" || this.ride.phase === "boarding" ? this.ride.order.pickup : this.ride.order.dropoff;
   }
@@ -269,6 +321,15 @@ export class Game {
       this.incidents.clear();
       this.weather = this.lastWeather = "clear";
       this.navStation = false;
+      this.endMission();
+      this.stopChase();
+      this.stunts.clear();
+      this.dialog = null;
+      this.support = null;
+      this.offerT = 0;
+      this.heat = 0;
+      this.nitro = 100;
+      this.air = null;
       Object.assign(this.player, { x: START.x, z: START.z, h: START.h, vx: 0, vz: 0, speed: 0 });
       this.auto = null;
       this.buildPlayerCar();
@@ -287,6 +348,7 @@ export class Game {
 
   toMenu() {
     this.shopOpen = false;
+    this.dialog = null;
     this.persist();
     this.audio.silence();
     this.mode = "menu";
@@ -340,7 +402,7 @@ export class Game {
 
   acceptOrder(id: number) {
     const o = this.orders.find((q) => q.id === id);
-    if (!o || this.ride) return;
+    if (!o || this.ride || this.mission) return;
     this.navStation = false;
     this.result = null;
     this.orderSpots(o);
@@ -523,6 +585,328 @@ export class Game {
   }
 
   // ---------- Ввод ----------
+  pickDialog(i: number) {
+    this.dialog?.options[i]?.pick();
+    this.emit();
+  }
+
+  private showDialog = (d: Dialog | null) => {
+    this.dialog = d;
+    this.keys.clear();
+    this.pedal = { gas: 0, brake: 0, steer: 0 };
+    this.emit();
+  };
+
+  // ---------- Задания ----------
+  private stageSpot(at: [number, number], name: string): Spot {
+    const pr = project({ x: at[0], z: at[1] });
+    const len = EDGES[pr.edge].len;
+    const m = Math.min(11, len / 2);
+    return { ...makeSpot(pr.edge, Math.max(m, Math.min(len - m, pr.s))), name };
+  }
+
+  startMission(id: string) {
+    const def = MISSIONS.find((m) => m.id === id);
+    if (!def || this.mission) return;
+    if (this.ride) return this.toast("Сначала завершите поездку", "bad");
+    this.stopChase();
+    this.result = null;
+    this.orders = [];
+    this.navStation = false;
+    this.chat.clear();
+    this.mission = { def, i: 0, left: null, spot: this.stageSpot(def.stages[0].at, def.stages[0].place), hits: 0 };
+    if (def.taxiFilm) this.buildPlayerCar();
+    this.setupStage();
+    this.phoneTab = "nav";
+    this.audio.play("order");
+    this.toast(`${def.icon} Задание: ${def.title}`, "good");
+  }
+
+  cancelMission() {
+    if (!this.mission) return;
+    this.endMission();
+    this.chat.clear();
+    this.toast("Задание отменено", "info");
+  }
+
+  private setupStage() {
+    const m = this.mission!;
+    const st = m.def.stages[m.i];
+    m.spot = this.stageSpot(st.at, st.place);
+    m.left = st.time ?? null;
+    this.props.clear();
+    const curb = this.curbPoint(m.spot);
+    const y = height(curb.x, curb.z);
+    if (st.sign) {
+      const s = signBoard(st.sign[0], st.sign[1]);
+      s.position.set(curb.x, y, curb.z);
+      s.rotation.y = Math.PI / 4;
+      this.props.add(s);
+    } else if (st.place.startsWith("Полицейский")) {
+      const s = signBoard("ПОЛИЦИЯ", "#1e3a8a", "участок № 1");
+      s.position.set(curb.x, y, curb.z);
+      s.rotation.y = Math.PI / 4;
+      this.props.add(s);
+    }
+    if (st.board) {
+      const f = figure(m.def.figure);
+      f.position.set(curb.x + 1.2, y + 0.1, curb.z + 1.2);
+      f.rotation.y = Math.PI / 4;
+      f.name = "client";
+      this.props.add(f);
+    }
+    this.pursuit.clear();
+    if (st.chase) {
+      this.pursuit.spawn(st.chase.kind, st.chase.n, this.player, 36);
+      this.audio.play("siren");
+    }
+    if (st.intro) this.say(st.intro, 0.6);
+    this.resetRoute();
+  }
+
+  private say([who, line]: [string, string], delay = 0.3) {
+    const client = this.mission?.def.client ?? who;
+    this.chat.narrate(client, client.startsWith(who) ? line : `${who}: ${line}`, delay);
+  }
+
+  private endMission() {
+    const film = this.mission?.def.taxiFilm;
+    this.mission = null;
+    this.props.clear();
+    this.pursuit?.clear();
+    if (film) this.buildPlayerCar();
+    this.orderT = 5;
+    this.resetRoute();
+  }
+
+  private failMission(reason: string) {
+    this.toast(`Задание провалено: ${reason}`, "bad");
+    this.audio.play("bad");
+    this.chat.narrate(this.mission!.def.client, "Эх... В другой раз получится.");
+    this.endMission();
+  }
+
+  private winMission(reward: number) {
+    const def = this.mission!.def;
+    const first = !this.save.missionsDone.includes(def.id);
+    const sum = Math.round(reward * (first ? 1 : 0.5));
+    this.save.money += sum;
+    if (first) this.save.missionsDone = [...this.save.missionsDone, def.id];
+    this.stunts.burst(this.player.x, height(this.player.x, this.player.z) + 4, this.player.z, 260);
+    this.audio.play("pop");
+    this.audio.play("cash");
+    this.toast(`${def.icon} ${def.title} выполнено! +${sum} ₽`, "good");
+    this.endMission();
+    this.persist();
+  }
+
+  private verdict() {
+    const m = this.mission!;
+    const v = m.def.verdict!;
+    this.showDialog({
+      icon: "🔎",
+      title: m.def.title,
+      lines: [{ from: "them", text: v.question }],
+      options: v.options.map((label, i) => ({
+        label,
+        pick: () => {
+          const win = i === v.correct;
+          this.showDialog({
+            icon: win ? "✅" : "❌",
+            title: win ? "Дело раскрыто" : "Ошибка следствия",
+            lines: [{ from: "them", text: win ? v.win : v.lose }],
+            options: [{ label: "Закрыть", pick: () => {
+              if (win) this.winMission(m.def.reward);
+              else this.failMission("не тот подозреваемый");
+              this.showDialog(null);
+            } }],
+          });
+        },
+      })),
+    });
+  }
+
+  private updateMission(dt: number) {
+    const m = this.mission;
+    if (!m) return;
+    const st = m.def.stages[m.i];
+    if (m.left !== null && (m.left -= dt) <= 0) return this.failMission("время вышло");
+    const p = pointOn(EDGES[m.spot.edge], m.spot.s);
+    const d = Math.hypot(this.player.x - p.x, this.player.z - p.z);
+    if (this.navStation || this.air || d > (st.pass ? 10.5 : 8.5) || (!st.pass && Math.abs(this.player.speed) > 1.5)) return;
+    if (st.board || st.drop) this.audio.play("door");
+    else this.audio.play("order");
+    if (st.say) this.say(st.say);
+    if (m.i + 1 >= m.def.stages.length) {
+      if (m.def.verdict) {
+        m.left = null;
+        if (!this.dialog) this.verdict();
+        return;
+      }
+      return this.winMission(m.def.reward);
+    }
+    m.i++;
+    this.setupStage();
+    this.toast(`${m.def.icon} ${m.def.stages[m.i].goal}`, "info");
+  }
+
+  private offerMission() {
+    const pool = MISSIONS.filter((m) => !this.save.missionsDone.includes(m.id));
+    const list = pool.length ? pool : MISSIONS;
+    const def = list[Math.floor(Math.random() * list.length)];
+    this.audio.play("order");
+    this.showDialog({
+      icon: def.icon,
+      title: `Входящий вызов: ${def.client}`,
+      lines: [{ from: "them", text: def.brief }, { from: "sys", text: `Гонорар ${def.reward} ₽` }],
+      options: [
+        { label: "Берусь!", pick: () => { this.showDialog(null); this.startMission(def.id); } },
+        { label: "Не сейчас (задание останется во вкладке «Задания»)", pick: () => this.showDialog(null) },
+      ],
+    });
+  }
+
+  // ---------- Полиция и погони ----------
+  private offence(amount: number) {
+    if (this.wanted || this.pursuit.alive || this.mission?.def.taxiFilm) return;
+    this.heat = Math.min(100, this.heat + amount);
+    if (this.heat < 100) return;
+    this.wanted = { t: 0, bust: 0, far: 0 };
+    this.pursuit.spawn("police", 2, this.player, 40);
+    this.toast("🚓 Вас объявили в розыск! Уходите от погони или остановитесь", "bad");
+    this.audio.play("siren");
+    this.chat.react("police");
+  }
+
+  private stopChase() {
+    this.wanted = null;
+    this.heat = 0;
+    this.pursuit?.clear();
+  }
+
+  private updateChase(dt: number) {
+    const pl = this.player;
+    this.pursuit.record(pl.x, pl.z);
+    let shootout: PursuitEvents | null = null;
+    if (this.mission && this.pursuit.list.some((c) => c.kind === "mafia"))
+      shootout = {
+        shot: () => this.audio.play("shot"),
+        hit: () => {
+          this.save.health = Math.max(5, this.save.health - 2 * this.armor);
+        },
+        down: (left, x, z) => {
+          this.stunts.burst(x, height(x, z) + 2, z, 60);
+          this.audio.play("crash");
+          this.save.money += 200;
+          this.toast(`Преследователь отстал (осталось ${left}) +200 ₽`, "good");
+        },
+      };
+    this.pursuit.update(dt, this.time, pl, this.wanted ? 21 : 18, shootout, this.route?.points);
+    const w = this.wanted;
+    if (!w) {
+      this.heat = Math.max(0, this.heat - 2.5 * dt);
+      return;
+    }
+    w.t += dt;
+    if (!this.cooldown.siren) {
+      this.cooldown.siren = 1.4;
+      this.audio.play("siren");
+    }
+    const gap = this.pursuit.gap;
+    const slow = Math.abs(pl.speed) < 4;
+    w.bust = !this.air && ((gap < 9 && slow) || gap < 3) ? w.bust + dt * (slow ? 1 : 0.4) : Math.max(0, w.bust - dt);
+    w.far = gap > 62 ? w.far + dt : 0;
+    if (w.bust > 1.8) {
+      const fine = Math.min(Math.max(0, this.save.money), 900);
+      this.save.money -= fine;
+      this.penalize("police", "Задержание полицией", 1.5);
+      this.chat.react("busted");
+      this.toast(`Вас задержали. Штраф ${fine} ₽`, "bad");
+      this.audio.play("bad");
+      pl.vx = pl.vz = pl.speed = 0;
+      this.stopChase();
+      this.persist();
+    } else if (w.far > 4 || (w.t > 70 && gap > 25)) {
+      this.save.money += 300;
+      this.chat.react("escaped");
+      this.toast("Вы оторвались от погони! +300 ₽ от зрителей стрима", "good");
+      this.stopChase();
+    }
+  }
+
+  // ---------- Прыжки и дрифт ----------
+  private ringBonus(x: number, z: number) {
+    this.stunts.burst(x, height(x, z) + RING_Y + 1, z);
+    this.audio.play("pop");
+    this.save.jumps++;
+    const sum = 250 + (this.ride?.phase === "riding" ? 150 : 0);
+    this.save.money += sum;
+    this.toast(`🎉 Сквозь кольцо! +${sum} ₽`, "good");
+    const ride = this.ride;
+    if (ride?.phase !== "riding") return;
+    this.chat.react("jump");
+    if (ride.order.type === "careful" || ride.order.type === "vip") this.penalize("jump", "Трюки с пассажиром", 0.3, 0.6);
+    else ride.score = Math.min(5, ride.score + 0.2);
+  }
+
+  private updateDrift(dt: number, vf: number, vl: number) {
+    const pl = this.player;
+    const tires = this.save.upgrades.tires;
+    if (Math.abs(vl) > 3.2 && Math.abs(vf) > 5) {
+      this.driftScore += Math.abs(vl) * dt * 9;
+      this.driftIdle = 0;
+      this.nitro = Math.min(this.nitroCap, this.nitro + dt * (tires >= 3 ? 28 : 14));
+      this.stunts.skid(pl.x, pl.z, pl.h);
+      if (Math.random() < dt * 30) this.stunts.puff(pl.x - Math.sin(pl.h) * 1.6, height(pl.x, pl.z) + 0.3, pl.z - Math.cos(pl.h) * 1.6);
+    } else if (this.driftScore > 0 && (this.driftIdle += dt) > 0.6) {
+      if (this.driftScore > 25) {
+        const sum = Math.min(600, Math.max(10, Math.round((this.driftScore * 0.5 * (1 + tires * 0.5)) / 10) * 10));
+        this.save.money += sum;
+        this.save.drift = Math.max(this.save.drift, Math.round(this.driftScore));
+        this.toast(`Дрифт ${Math.round(this.driftScore)} очков · +${sum} ₽`, "good");
+        if (this.ride?.phase === "riding") {
+          this.chat.react("drift");
+          if (this.ride.order.type !== "hurry") this.penalize("drift", "Занос с пассажиром", 0.1 * this.comfortFactor(), 0.4);
+        }
+      }
+      this.driftScore = 0;
+    }
+  }
+
+  private updateNitro(dt: number) {
+    const want = (this.keys.has("ShiftLeft") || this.keys.has("ShiftRight")) && this.save.fuel > 0 && Math.abs(this.player.speed) > 1;
+    const on = want && this.nitro > (this.boosting ? 0 : 12);
+    if (on && !this.boosting) {
+      this.audio.play("nitro");
+      if (this.ride?.phase === "riding") this.chat.react("nitro");
+    }
+    this.boosting = on;
+    this.nitro = on ? Math.max(0, this.nitro - 34 * dt) : Math.min(this.nitroCap, this.nitro + 4.5 * (1 + this.save.upgrades.nitro * 0.3) * dt);
+    this.stunts.flames.visible = on;
+  }
+
+  /** полёт после трамплина: руль и тормоза не действуют */
+  private fly(dt: number) {
+    const pl = this.player;
+    const a = this.air!;
+    const px = pl.x;
+    const pz = pl.z;
+    a.vy -= 16 * dt;
+    a.y += a.vy * dt;
+    pl.x += pl.vx * dt;
+    pl.z += pl.vz * dt;
+    if (this.stunts.ringHit(px, pz, pl.x, pl.z, a.y)) this.ringBonus(pl.x, pl.z);
+    if (a.y < 1.8) this.collide();
+    if (a.y <= 0) {
+      this.air = null;
+      this.bounce = 0.35;
+      this.save.health = Math.max(0, this.save.health - 0.4 * this.armor);
+      this.audio.play("door");
+      for (let i = 0; i < 8; i++) this.stunts.puff(pl.x, height(pl.x, pl.z) + 0.2, pl.z);
+    }
+    this.visual(dt, 0, 0, false);
+  }
+
   setKey(code: string, down: boolean) {
     if (down) this.keys.add(code);
     else this.keys.delete(code);
@@ -549,7 +933,7 @@ export class Game {
 
   cycleZoom(dir = 1) {
     this.zoomIndex = (this.zoomIndex + dir + 3) % 3;
-    this.viewSize = [32, 44, 64][this.zoomIndex];
+    this.viewSize = [28, 36, 54][this.zoomIndex];
     this.resize();
   }
 
@@ -558,14 +942,19 @@ export class Game {
     if (e.code.startsWith("Arrow") || e.code === "Space" || e.code === "Tab") e.preventDefault();
     if (e.code === "Escape") return this.shopOpen ? this.setShop(false) : this.togglePause();
     if (this.mode !== "play") return;
+    if (this.dialog) {
+      if (!e.repeat && /^Digit[1-9]$/.test(e.code)) this.pickDialog(+e.code.slice(5) - 1);
+      return;
+    }
     if (e.code === "KeyB" && !e.repeat) return this.setShop(!this.shopOpen);
     if (this.shopOpen) return;
     if (!e.repeat) {
       if (e.code === "KeyH") this.horn();
       else if (e.code === "KeyC") this.cycleZoom();
+      else if (e.code === "KeyJ") this.setTab("quests");
       else if (e.code === "KeyT") this.setControl(this.control === "full" ? "turns" : "full");
       else if (e.code === "KeyQ") {
-        const tabs: PhoneTab[] = ["orders", "nav", "radio", "biz"];
+        const tabs: PhoneTab[] = ["orders", "nav", "quests", "radio", "biz"];
         this.setTab(tabs[(tabs.indexOf(this.phoneTab) + 1) % tabs.length]);
       } else if (e.code === "Tab") {
         this.phoneBig = !this.phoneBig;
@@ -615,7 +1004,31 @@ export class Game {
   // ---------- Объекты ----------
   private buildPlayerCar() {
     if (this.car) this.scene.remove(this.car.group);
-    this.car = buildCar(this.carDef.model, this.carMat);
+    const film = !!this.mission?.def.taxiFilm;
+    this.car = buildCar(film ? "car_sedan" : this.carDef.model, this.carMat);
+    if (film) {
+      // перекрашиваем синий кузов в белый
+      this.car.group.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh || !mesh.geometry.getAttribute("color")) return;
+        mesh.geometry = mesh.geometry.clone();
+        const c = mesh.geometry.getAttribute("color") as THREE.BufferAttribute;
+        for (let i = 0; i < c.count; i++)
+          if (c.getZ(i) > c.getX(i) * 1.3 && c.getZ(i) > 0.12) c.setXYZ(i, 0.82, 0.84, 0.86);
+      });
+      const white = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
+      const add = (sx: number, sy: number, sz: number, x: number, y: number, z: number, m: THREE.Material = white) => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m);
+        mesh.position.set(x, y, z);
+        this.car.body.add(mesh);
+      };
+      add(2.6, 0.12, 0.6, 0, 2.05, -2);
+      add(0.12, 0.55, 0.2, -0.8, 1.75, -2);
+      add(0.12, 0.55, 0.2, 0.8, 1.75, -2);
+      add(0.9, 0.1, 1.2, -1.45, 0.75, -0.2);
+      add(0.9, 0.1, 1.2, 1.45, 0.75, -0.2);
+      add(0.9, 0.3, 0.35, 0, 2.35, -0.2, new THREE.MeshBasicMaterial({ color: 0xffd23b }));
+    }
     this.headlights = [];
     for (const sx of [-0.7, 0.7]) {
       const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.22, 0.12), this.headGlow);
@@ -629,6 +1042,7 @@ export class Game {
       this.car.group.add(light, light.target);
       this.headlights.push(light);
     }
+    if (this.stunts) this.car.body.add(this.stunts.flames);
     this.scene.add(this.car.group);
   }
 
@@ -646,14 +1060,14 @@ export class Game {
   private curbPoint(s: Spot) {
     const e = EDGES[s.edge];
     const p = pointOn(e, s.s);
-    const off = (e.kind === "street" ? 6 : 3.3) * s.side;
+    const off = (e.kind === "street" || e.kind === "road" ? 6 : 3.3) * s.side;
     return { x: p.x - p.dz * off, z: p.z + p.dx * off };
   }
 
   private spawnPassenger(o: Order) {
     this.removePassenger();
     const p = this.curbPoint(o.pickup);
-    this.passenger = person(p.x, p.z, { pose: "wave", color: 0xffb020, scale: 1.12, sign: undefined });
+    this.passenger = person(p.x, p.z, { pose: "wave", free: true, color: 0xffb020, scale: 1.12, sign: undefined });
     this.crowd.add(this.passenger);
   }
 
@@ -689,7 +1103,7 @@ export class Game {
     const stars = Math.max(1, Math.min(5, Math.round(r.score + (mood >= 80 ? 0.3 : mood <= 20 ? -0.35 : 0))));
     const w = WEATHER[this.weather];
     const bonus = w.tip * (1 + (w.tip > 1 ? this.save.upgrades.climate * 0.15 : 0) + (this.audio.playing ? this.save.upgrades.audio * 0.08 : 0));
-    const chance = stars <= 2 ? 0 : p.tip * ((stars - 2) / 3) * bonus * (0.5 + mood / 100) * (1 + this.save.business.wash * 0.08);
+    const chance = stars <= 2 ? 0 : p.tip * ((stars - 2) / 3) * bonus * (0.5 + mood / 100) * (1 + this.save.business.wash * 0.08 + this.save.business.cafe * 0.1);
     let tip = 0;
     if (Math.random() < chance)
       tip = Math.round((o.fare * (0.07 + Math.random() * 0.2 + r.goodTurns * 0.008) * (stars / 5) * bonus * (0.6 + mood / 140)) / 10) * 10;
@@ -713,6 +1127,20 @@ export class Game {
     this.phoneTab = "orders";
     this.audio.play("cash");
     this.toast(`+${fare + tip} ₽ · ${"★".repeat(stars)}`, "good");
+    if (stars <= 3 && Math.random() < (stars <= 2 ? 1 : 0.75)) {
+      const faults = { ...r.log };
+      const result = this.result;
+      this.supportT = 2.2;
+      this.support = () =>
+        openSupport({ name: o.name, stars, fare, money: this.save.money, faults }, this.showDialog, (v) => {
+          const fixed = Math.min(5, stars + v.stars);
+          const last = this.save.ratings.lastIndexOf(stars);
+          if (last >= 0) this.save.ratings = this.save.ratings.map((q, i) => (i === last ? fixed : q));
+          if (result) result.stars = fixed;
+          this.save.money += v.money;
+          this.persist();
+        });
+    } else if (Math.random() < 0.3) this.offerT = 4;
     this.persist();
   }
 
@@ -781,7 +1209,7 @@ export class Game {
         r.phase = "leaving";
         r.timer = 0;
         const curb = this.curbPoint(o.dropoff);
-        this.passenger = person(pl.x, pl.z, { pose: "walk", color: 0xffb020, scale: 1.12, path: [{ x: pl.x, z: pl.z }, curb], seg: 1, speed: 4, once: true });
+        this.passenger = person(pl.x, pl.z, { pose: "walk", free: true, color: 0xffb020, scale: 1.12, path: [{ x: pl.x, z: pl.z }, curb], seg: 1, speed: 4, once: true });
         this.crowd.add(this.passenger);
       }
     }
@@ -789,6 +1217,7 @@ export class Game {
 
   // ---------- Ручное вождение ----------
   private drive(dt: number) {
+    if (this.air) return this.fly(dt);
     const pl = this.player;
     const def = this.carDef;
     const up = this.save.upgrades;
@@ -813,11 +1242,16 @@ export class Game {
     const kind = EDGES[pr.edge].kind;
     const inPad = pl.x > STATION_PAD.x0 && pl.x < STATION_PAD.x1 && pl.z > STATION_PAD.z0 && pl.z < STATION_PAD.z1;
     const offroad = !inPad && pr.dist > (kind === "street" ? ROAD_HALF + 0.8 : 3.8);
-    let maxV = this.save.health > 5 ? def.maxSpeed : 6;
+    const film = this.mission?.def.taxiFilm ? 1.12 : 1;
+    let maxV = this.save.health > 5 ? def.maxSpeed * film * (kind === "road" ? 1.2 : 1) * (this.boosting ? 1.35 : 1) : 6;
     if (offroad) maxV = Math.min(maxV, 11);
-    const accel = def.accel * (1 + up.engine * 0.1) * (0.6 + grip * 0.4);
+    const accel = def.accel * (1 + up.engine * 0.1) * (0.6 + grip * 0.4) * (this.boosting ? 2.1 : 1);
     const brake = def.brake * (1 + up.brakes * 0.12) * grip;
     let braking = 0;
+    // занос: пробел с повёрнутым рулём на скорости
+    const slide = hand && steerIn !== 0 && vf > 7;
+    this.driftK = slide ? 1 : Math.max(0, this.driftK - dt * (1.3 + up.tires * 0.25));
+    if (this.boosting && !gas && !back && vf < maxV) vf += accel * 0.6 * dt;
     if (gas) {
       if (vf < -0.5) braking = brake * 0.7;
       else if (vf < maxV) vf += accel * this.pedal.gas * power * (1 - (vf / maxV) * 0.55) * dt;
@@ -827,22 +1261,36 @@ export class Game {
       if (vf > 0.5) braking = brake * (0.3 + 0.45 * this.pedal.brake);
       else if (vf > -6) vf -= accel * 0.6 * this.pedal.brake * power * dt;
     }
-    if (hand) braking = Math.max(braking, brake * 0.9);
+    if (hand) braking = Math.max(braking, brake * (slide ? 0.1 : 0.9));
     const drag = (gas || back ? 0.25 : 2.2) + Math.abs(vf) * 0.04;
     const dec = (braking + drag) * dt;
     vf = Math.abs(vf) <= dec ? 0 : vf - Math.sign(vf) * dec;
 
     const turn = 2.5 / (1 + Math.abs(vf) / 22);
-    let yaw = this.pedal.steer * turn * THREE.MathUtils.clamp(vf / 5.5, -1, 1) * (hand ? 1.3 : 1);
+    let yaw = this.pedal.steer * turn * THREE.MathUtils.clamp(vf / 5.5, -1, 1) * (1 + this.driftK * 0.4);
+    // не даём развернуться волчком
+    const slip = Math.atan2(Math.abs(vl), Math.abs(vf) + 0.1);
+    if (slip > 0.6 && yaw * vl < 0) yaw *= Math.max(0.08, 1 - (slip - 0.6) * 2.5);
     // помощь: выравнивание по дороге, когда руль отпущен
-    if (!steerIn && Math.abs(vf) > 1 && pr.dist < 7) {
+    if (!steerIn && Math.abs(vf) > 1 && pr.dist < 7 && this.driftK < 0.2) {
       const road = Math.atan2(pr.dx, pr.dz);
       let diff = Math.atan2(Math.sin(road - pl.h), Math.cos(road - pl.h));
       if (Math.abs(diff) > Math.PI / 2) diff = Math.atan2(Math.sin(diff + Math.PI), Math.cos(diff + Math.PI));
       if (Math.abs(diff) < 0.35) yaw += diff * 2.4 * Math.min(1, Math.abs(vf) / 6);
     }
+    // инерция: кузов не меняет направление мгновенно
+    this.yawVel += (yaw - this.yawVel) * Math.min(1, dt * (this.driftK > 0.2 ? 5 : 10));
+    yaw = this.yawVel;
     pl.h += yaw * dt;
-    vl *= Math.exp(-def.grip * grip * (hand ? 0.25 : 1) * dt);
+    // в заносе кузов поворачивается, а машина по инерции летит прежним курсом
+    const slide2 = yaw * dt * (vf > 3 ? 0.06 + this.driftK * 0.8 : 0);
+    const cos = Math.cos(slide2);
+    const sin = Math.sin(slide2);
+    [vf, vl] = [vf * cos + vl * sin, vl * cos - vf * sin];
+    const keep = Math.exp(-def.grip * grip * (1 - this.driftK * 0.75) * dt);
+    // часть бокового скольжения возвращается в ход, чтобы занос не тормозил намертво
+    if (this.driftK > 0 && vf > 0) vf += Math.abs(vl) * (1 - keep) * 0.85;
+    vl *= keep;
     const nfx = Math.sin(pl.h);
     const nfz = Math.cos(pl.h);
     pl.vx = nfx * vf + nfz * vl;
@@ -855,6 +1303,24 @@ export class Game {
     this.save.fuel = Math.max(0, this.save.fuel - Math.abs(vf) * dt * def.fuel * (1 - up.tank * 0.18));
 
     this.collide();
+    this.updateDrift(dt, vf, vl);
+    // трамплины
+    const up2 = this.stunts.under(pl.x, pl.z);
+    if (up2) {
+      this.onRamp = up2.ramp;
+      this.lift = (RAMP_H * up2.along) / RAMP_LEN;
+    } else if (this.onRamp) {
+      const ramp = this.onRamp;
+      const dot = pl.vx * ramp.dx + pl.vz * ramp.dz;
+      if (this.stunts.local(ramp, pl.x, pl.z).along > RAMP_LEN && dot > 6) {
+        this.air = { y: this.lift, vy: THREE.MathUtils.clamp(dot * 0.6, 4, 9) };
+        const k = dot > 10 ? Math.max(1, 18 / dot) : 1;
+        pl.vx *= k;
+        pl.vz *= k;
+      }
+      this.onRamp = null;
+      this.lift = 0;
+    }
     this.judge(dt, prevX, prevZ, vf, prevVf, braking, yaw, hand, offroad);
     this.visual(dt, yaw, braking, gas);
   }
@@ -864,8 +1330,11 @@ export class Game {
     const vf = pl.speed;
     const fx = Math.sin(pl.h);
     const fz = Math.cos(pl.h);
-    const y = height(pl.x, pl.z);
-    const slope = Math.atan2(height(pl.x + fx * 1.6, pl.z + fz * 1.6) - height(pl.x - fx * 1.6, pl.z - fz * 1.6), 3.2);
+    this.bounce = Math.max(0, this.bounce - dt);
+    const y = height(pl.x, pl.z) + (this.air?.y ?? this.lift) + Math.abs(Math.sin(this.bounce * 20)) * this.bounce * 0.5;
+    let slope = Math.atan2(height(pl.x + fx * 1.6, pl.z + fz * 1.6) - height(pl.x - fx * 1.6, pl.z - fz * 1.6), 3.2);
+    if (this.air) slope = Math.atan(this.air.vy / 22);
+    else if (this.lift > 0 && this.onRamp) slope = Math.atan2(RAMP_H, RAMP_LEN) * Math.sign(fx * this.onRamp.dx + fz * this.onRamp.dz);
     this.car.group.position.set(pl.x, y + 0.02, pl.z);
     this.car.group.rotation.set(-slope, pl.h, 0, "YXZ");
     const roll = THREE.MathUtils.clamp(-yaw * vf * 0.006, -0.09, 0.09);
@@ -881,7 +1350,13 @@ export class Game {
   private impact(speed: number, what: "car" | "wall") {
     if (speed < 2 || this.cooldown[what]) return;
     this.cooldown[what] = what === "car" ? 2.5 : 3.5;
-    const wear = (speed - 1.5) * (what === "car" ? 0.4 : 0.18) * [1, 0.75, 0.55, 0.35][this.save.business.service];
+    const wear = (speed - 1.5) * (what === "car" ? 0.16 : 0.07) * [1, 0.75, 0.55, 0.35][this.save.business.service] * this.armor;
+    this.driftScore = 0;
+    if (what === "car") this.offence(18);
+    if (this.mission?.def.fragile && speed > 3) {
+      if (++this.mission.hits >= this.mission.def.fragile) this.failMission("слишком сильно трясли");
+      else this.toast(`Криптонит шевелится! Ударов: ${this.mission.hits} из ${this.mission.def.fragile}`, "bad");
+    }
     this.save.health = Math.max(0, this.save.health - wear);
     this.audio.play("crash");
     if (what === "car") {
@@ -952,6 +1427,7 @@ export class Game {
           p.z += (dx * fz - dz * fx > 0 ? -fx : fx) * 1.2;
           this.audio.play("crash");
           this.penalize("ped", "Задели пешехода", 1);
+          this.offence(55);
           this.chat.react("ped");
           pl.vx *= 0.2;
           pl.vz *= 0.2;
@@ -965,7 +1441,8 @@ export class Game {
     const soft = 1 + this.carDef.comfort * 0.5 + this.save.upgrades.suspension * 0.12;
     const speedCare = this.ride ? PAX[this.ride.order.type].speed : 1;
 
-    if (v > 18.5 && speedCare > 0.5) {
+    if (v > 23 && !this.onHighway) this.offence(dt * 9);
+    if (v > 18.5 && speedCare > 0.5 && !this.onHighway) {
       this.timers.speed += dt;
       if (this.timers.speed > 4) {
         this.timers.speed = 0;
@@ -974,8 +1451,9 @@ export class Game {
       }
     } else this.timers.speed = Math.max(0, this.timers.speed - dt);
 
-    const harshBrake = (hand ? v > 9 : braking > 12.2 * soft && v > 11) && vf < prevVf;
-    const harshTurn = Math.abs(vf * yaw) > 17 * soft;
+    const drifting = this.driftK > 0.15;
+    const harshBrake = !drifting && (hand ? v > 9 : braking > 12.2 * soft && v > 11) && vf < prevVf;
+    const harshTurn = !drifting && Math.abs(vf * yaw) > 17 * soft;
     if ((harshBrake || harshTurn) && !this.cooldown.harsh && this.ride?.phase === "riding") {
       this.cooldown.harsh = 7;
       this.penalize("harsh", "Резкий манёвр", 0.1 * this.comfortFactor(), 0.5);
@@ -994,6 +1472,7 @@ export class Game {
     if (this.timers.oncoming > 2.5) {
       this.timers.oncoming = -3;
       this.penalize("oncoming", "Встречная полоса", 0.2, 0.6);
+      this.offence(14);
       this.chat.react("oncoming");
     }
 
@@ -1022,6 +1501,7 @@ export class Game {
         if (l.s === "r" && l.since > 0.6 && !this.cooldown.red) {
           this.cooldown.red = 4;
           this.penalize("red", "Проезд на красный", 0.4);
+          this.offence(40);
           this.chat.react("red");
         }
       }
@@ -1096,7 +1576,7 @@ export class Game {
     const a = (this.auto ??= this.startAuto());
     const t = this.target;
     const riding = this.ride?.phase;
-    let want = t && riding !== "boarding" && riding !== "leaving" && this.save.fuel > 0 ? 13.5 : 0;
+    let want = t && riding !== "boarding" && riding !== "leaving" && this.save.fuel > 0 ? (this.boosting ? 21 : this.onHighway ? 18 : 13.5) : 0;
     const left = a.path.len - a.path.d;
     const nodeId = endNode(a.leg);
     const stopAt = (d: number, dec = 6) => (want = Math.min(want, d <= 0.3 ? 0 : Math.sqrt(2 * dec * d)));
@@ -1168,7 +1648,7 @@ export class Game {
       a.blocked = 0;
     }
 
-    pl.speed += Math.max(-11 * dt, Math.min(5 * dt, want - pl.speed));
+    pl.speed += Math.max(-11 * dt, Math.min((this.boosting ? 11 : 5) * dt, want - pl.speed));
     if (pl.speed < 0.3 && want === 0) pl.speed = 0;
     const move = Math.max(0, pl.speed) * dt;
     a.path.d += move;
@@ -1277,20 +1757,22 @@ export class Game {
     if ((pl.z > RIVER.z0 && pl.z < RIVER.z1 && onRiverBridge(pl.x)) || (pl.x > 86 && pl.x < 98 && onCanalBridge(pl.z))) this.chat.react("bridge");
     if (Math.abs(pl.speed) < 1 && this.traffic.crossingAhead(pl.x, pl.z, pl.h) < 14) this.chat.react("train");
     if (this.hour >= 22 || this.hour < 4) this.chat.react("night");
+    if (pl.x > 225) this.chat.react("country");
   }
 
   private updateOrders(dt: number) {
     const before = this.orders.length;
     this.orders = this.orders.filter((o) => o.expires > this.time);
     if (before !== this.orders.length) this.emit();
-    if (!this.online || this.ride) return;
+    if (!this.online || this.ride || this.mission) return;
     this.orderT -= dt;
     const dispatch = this.save.business.dispatch;
     if (this.orderT <= 0 && this.orders.length < (dispatch >= 2 ? 4 : 3)) {
       this.orders.push(
         makeOrder({
           from: this.player, heading: this.player.h, hour: this.hour, weather: this.weather, car: this.carDef, rating: this.rating, now: this.time,
-          bonus: (1 + this.save.business.ads * 0.04) * (dispatch >= 3 ? 1.05 : 1),
+          bonus: (1 + this.save.business.ads * 0.04) * (dispatch >= 3 ? 1.05 : 1) * this.rank.bonus,
+          airport: this.save.business.airport,
           demand: (p) => {
             const ev = this.life.nearest(p.x, p.z, 55);
             return ev ? { title: `Спрос: ${ev.title.toLowerCase()}`, mult: 1.15 } : null;
@@ -1304,7 +1786,7 @@ export class Game {
   }
 
   private updateAuto(dt: number) {
-    if (!this.save.autoAccept || !this.online || this.ride || this.navStation) return;
+    if (!this.save.autoAccept || !this.online || this.ride || this.navStation || this.mission) return;
     this.autoT += dt;
     if (this.result) {
       // экран итогов закрывается сам
@@ -1330,6 +1812,7 @@ export class Game {
   private updateIncidents(dt: number) {
     const pl = this.player;
     const avoid = [STATION.edge];
+    if (this.mission) avoid.push(this.mission.spot.edge);
     if (this.ride) avoid.push(this.ride.order.pickup.edge, this.ride.order.dropoff.edge);
     this.incidents.update(dt, this.time, pl, avoid, {
       incident: (i) => {
@@ -1351,6 +1834,7 @@ export class Game {
         this.audio.play("crash");
         if (kind === "cow") this.penalize("animal", "Задели корову", 0.5, 1);
         else if (kind === "dog") this.penalize("animal", "Напугали собаку", 0.3, 0.6);
+        else if (kind === "moose") this.penalize("animal", "Задели лося", 0.5, 1);
         this.chat.react("bump");
       },
     });
@@ -1371,8 +1855,20 @@ export class Game {
       cash: "💰 Впереди на дороге что-то блестит…",
       ambulance: "🚑 Скорая по встречной!",
       chase: "🚓 Полицейская погоня!",
-      ufo: "🛸 Над машиной что-то зависло…",
+      tire: "🛞 Колесо катится через дорогу!",
+      cart: "🛒 Сбежавшая тележка!",
+      moose: "🫎 Лось на дороге!",
+      fireworks: "🎆 Салют над дорогой!",
     };
+    if (s === "fireworks") {
+      const pl = this.player;
+      for (let i = 0; i < 4; i++) {
+        const x = pl.x + Math.sin(pl.h) * (8 + i * 5) + (i % 2 ? 6 : -6);
+        const z = pl.z + Math.cos(pl.h) * (8 + i * 5);
+        this.stunts.burst(x, height(x, z) + 9 + i, z, 90);
+      }
+      this.audio.play("pop");
+    }
     this.toast(text[s], "info");
     if (s === "ambulance" || s === "chase") this.audio.play("train");
     this.chat.react(s);
@@ -1436,13 +1932,20 @@ export class Game {
     this.routeArrows.instanceMatrix.needsUpdate = true;
   }
 
+  /** особый клиент пританцовывает, пока ждёт */
+  private figures() {
+    const f = this.props.getObjectByName("client");
+    if (f) f.children.forEach((c, i) => (c.position.y = Math.abs(Math.sin(this.time * 4 + i)) * 0.15));
+  }
+
   private loop = (now: number) => {
     this.raf = requestAnimationFrame(this.loop);
     const dt = Math.max(0, Math.min(0.05, (now - this.last) / 1000 || 0.016));
     this.last = now;
     // пока открыт магазин, город стоит
-    const playing = this.mode === "play" && !this.shopOpen;
-    const sim = this.mode === "paused" || this.shopOpen ? 0 : dt;
+    const frozen = this.shopOpen || !!this.dialog;
+    const playing = this.mode === "play" && !frozen;
+    const sim = this.mode === "paused" || frozen ? 0 : dt;
     this.time += sim;
 
     if (playing) {
@@ -1450,9 +1953,19 @@ export class Game {
         this.cooldown[k] -= dt;
         if (this.cooldown[k] <= 0) delete this.cooldown[k];
       }
+      this.updateNitro(dt);
       if (this.control === "turns") {
+        this.air = null;
+        this.lift = 0;
         this.autopilot(dt);
       } else this.drive(dt);
+      this.updateChase(dt);
+      this.updateMission(dt);
+      if (this.support && (this.supportT -= dt) <= 0) {
+        this.support();
+        this.support = null;
+      }
+      if (this.offerT > 0 && !this.ride && !this.mission && !this.wanted && (this.offerT -= dt) <= 0) this.offerMission();
       this.updateRide(dt);
       this.updateWorld(dt);
       this.updateOrders(dt);
@@ -1471,8 +1984,8 @@ export class Game {
         storeSave(this.save);
       }
     } else {
-      if (this.shopOpen) this.audio.update(0, 0, 0);
-      this.car.group.position.set(this.player.x, height(this.player.x, this.player.z), this.player.z);
+      if (frozen) this.audio.update(0, 0, 0);
+      this.car.group.position.set(this.player.x, height(this.player.x, this.player.z) + (this.air?.y ?? this.lift), this.player.z);
       this.car.group.rotation.y = this.player.h;
     }
 
@@ -1484,13 +1997,18 @@ export class Game {
       goal = new THREE.Vector3(-10 + Math.sin(a) * 110, 0, 10 + Math.cos(a * 1.3) * 80);
     } else {
       const lead = this.viewSize * 0.1;
-      goal = new THREE.Vector3(pl.x + pl.vx * 0.35 - lead, height(pl.x, pl.z), pl.z + pl.vz * 0.35 - lead);
+      goal = new THREE.Vector3(pl.x + pl.vx * 0.35 - lead, height(pl.x, pl.z) + (this.air?.y ?? 0) * 0.5, pl.z + pl.vz * 0.35 - lead);
     }
     this.camFocus.lerp(goal, 1 - Math.exp(-dt * (this.mode === "menu" ? 1 : 4)));
     const dist = 260;
     const dir = new THREE.Vector3(1, 0.92, 1).normalize();
     this.camera.position.copy(this.camFocus).addScaledVector(dir, dist);
     this.camera.lookAt(this.camFocus);
+    const zoom = this.boosting ? 0.9 : 1;
+    if (Math.abs(this.camera.zoom - zoom) > 0.002) {
+      this.camera.zoom += (zoom - this.camera.zoom) * Math.min(1, dt * 4);
+      this.camera.updateProjectionMatrix();
+    }
     this.camera.updateMatrixWorld();
 
     if (sim) {
@@ -1499,9 +2017,12 @@ export class Game {
       };
       this.traffic.update(sim, this.time, this.player, [...this.peopleOnRoad(), ...this.incidents.blockers()], this.env.night, horn);
       this.life.update(sim, this.time, this.camFocus, this.player, this.weather === "clear" || this.weather === "cloudy", (e: CityEvent) => {
-        if (playing && (e.type === "fire" || e.type === "festival" || e.type === "accident" || e.type === "concert" || e.type === "parade" || e.type === "flashmob")) this.toast(`${e.icon} ${e.title} · ${e.where}`, "info");
+        if (playing && (e.type === "fire" || e.type === "festival" || e.type === "accident" || e.type === "concert" || e.type === "parade" || e.type === "flashmob" || e.type === "robbery" || e.type === "magician" || e.type === "premiere")) this.toast(`${e.icon} ${e.title} · ${e.where}`, "info");
       });
       this.city.animate(this.time, sim);
+      this.decor.animate(this.time, this.env.night);
+      this.stunts.update(sim, this.time);
+      this.figures();
       this.crowd.update(sim, this.time, this.camFocus, this.weather === "rain" || this.weather === "storm", this.player);
     }
 

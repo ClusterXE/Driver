@@ -13,7 +13,7 @@ export default function Chat({ game, touch }: { game: Game; touch: boolean }) {
         <div className="flex h-8 w-8 items-center justify-center rounded-full bg-amber-400 text-sm font-bold text-[#14161b]">{c.name[0]}</div>
         <div className="min-w-0 flex-1">
           <div className="truncate text-[12px] font-semibold">{c.name}</div>
-          <div className="text-[10px] text-slate-500">{PAX[c.type].icon} {PAX[c.type].label} · {mood.text}</div>
+          <div className="text-[10px] text-slate-500">{c.story ? "особое задание" : `${PAX[c.type].label} · ${mood.text}`}</div>
         </div>
         <button onClick={(e) => { c.setAuto(!c.auto); game.emit(); e.currentTarget.blur(); }} title="Отвечать пассажиру автоматически"
           className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${c.auto ? "bg-emerald-400/20 text-emerald-300" : "bg-white/[.06] text-slate-400"}`}>
@@ -40,7 +40,7 @@ export default function Chat({ game, touch }: { game: Game; touch: boolean }) {
           {c.options.map((o, i) => (
             <button key={o.label} onClick={(e) => { game.reply(i); e.currentTarget.blur(); }} className="flex items-center gap-2 rounded-lg bg-white/[.04] px-2 py-1 text-left text-[11px] ring-1 ring-inset ring-white/10 hover:bg-white/10">
               <kbd className="flex h-4 w-4 shrink-0 items-center justify-center rounded bg-white/10 text-[9px] font-bold text-slate-300">{i + 1}</kbd>
-              {o.label}
+              {o.label.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, "").trim()}
             </button>
           ))}
         </div>

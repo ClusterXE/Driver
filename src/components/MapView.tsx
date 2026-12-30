@@ -1,9 +1,11 @@
 import { useEffect, useRef } from "react";
 import { STATION } from "../game/city";
 import type { Game } from "../game/engine";
-import { BOUNDS, CANAL, EDGES, NODES, POND, RAIL_X, RIVER, X, Z, lightState, pointOn, zoneOf } from "../game/map";
+import { BOUNDS, CANAL, COUNTRY, EDGES, NODES, POND, RAIL_X, RIVER, X, Z, lightState, pointOn, zoneOf } from "../game/map";
 
 const PX = 3; // пикселей подложки на метр
+/** карта вместе с загородом */
+const MAP = { ...BOUNDS, x1: COUNTRY.x1 };
 
 const THEMES = {
   day: {
@@ -19,7 +21,7 @@ const THEMES = {
 function baseMap(game: Game, night: boolean) {
   const t = THEMES[night ? "night" : "day"];
   const cv = document.createElement("canvas");
-  cv.width = (BOUNDS.x1 - BOUNDS.x0) * PX;
+  cv.width = (MAP.x1 - MAP.x0) * PX;
   cv.height = (BOUNDS.z1 - BOUNDS.z0) * PX;
   const g = cv.getContext("2d")!;
   g.scale(PX, PX);
@@ -33,7 +35,10 @@ function baseMap(game: Game, night: boolean) {
       g.fillRect(X[i], Z[j], X[i + 1] - X[i], Z[j + 1] - Z[j]);
     }
   g.fillStyle = t.water;
-  g.fillRect(BOUNDS.x0, RIVER.z0, BOUNDS.x1 - BOUNDS.x0, RIVER.z1 - RIVER.z0);
+  g.fillRect(MAP.x0, RIVER.z0, MAP.x1 - MAP.x0, RIVER.z1 - RIVER.z0);
+  g.beginPath();
+  g.ellipse(566, 62, 24, 19, 0, 0, 7);
+  g.fill();
   g.fillRect(CANAL.x0, CANAL.z0, CANAL.x1 - CANAL.x0, BOUNDS.z1 - CANAL.z0);
   g.beginPath();
   g.arc(POND.x, POND.z, POND.r, 0, 7);
@@ -74,6 +79,8 @@ function baseMap(game: Game, night: boolean) {
   lines("yard", 4.5, t.yard);
   lines("street", 12, t.casing);
   lines("street", 9.4, t.road);
+  lines("road", 12, t.casing);
+  lines("road", 9.4, t.road);
   return cv;
 }
 
@@ -105,8 +112,8 @@ export default function MapView({ game, overview }: { game: Game; overview: bool
 
       const want = overview ? Math.PI / 4 : -Math.PI / 2 - Math.atan2(Math.cos(pl.h), Math.sin(pl.h));
       angle = angle === null ? want : angle + Math.atan2(Math.sin(want - angle), Math.cos(want - angle)) * 0.12;
-      const scale = overview ? Math.min(w / 600, h / 560) : (dpr * 1.85) / (1 + Math.abs(pl.speed) / 45);
-      const cx = overview ? (BOUNDS.x0 + BOUNDS.x1) / 2 : pl.x;
+      const scale = overview ? Math.min(w / 920, h / 420) : (dpr * 1.85) / (1 + Math.abs(pl.speed) / 45);
+      const cx = overview ? (MAP.x0 + MAP.x1) / 2 : pl.x;
       const cz = overview ? (BOUNDS.z0 + BOUNDS.z1) / 2 : pl.z;
       const ox = w / 2;
       const oy = overview ? h / 2 : h * 0.66;
@@ -121,7 +128,7 @@ export default function MapView({ game, overview }: { game: Game; overview: bool
       g.rotate(angle);
       g.scale(scale, scale);
       g.translate(-cx, -cz);
-      g.drawImage(base, BOUNDS.x0, BOUNDS.z0, base.width / PX, base.height / PX);
+      g.drawImage(base, MAP.x0, MAP.z0, base.width / PX, base.height / PX);
 
       // маршрут
       const pts = game.route?.points;
@@ -233,7 +240,9 @@ export default function MapView({ game, overview }: { game: Game; overview: bool
       for (const e of game.life.events) chip(e.x, e.z, e.icon, night ? "#232936" : "#475569");
       for (const i of game.incidents.list) chip(i.x, i.z, i.icon, "#be123c");
       chip(STATION.x, STATION.z - 8, "⛽", "#f59e0b");
-      if (game.ride) {
+      for (const c of game.pursuit.list) if (!c.dead && c.g.visible) chip(c.x, c.z, "!", c.kind === "police" ? "#2563eb" : "#111827");
+      if (game.mission) chip(game.mission.spot.x, game.mission.spot.z, "★", "#7c3aed", true);
+      else if (game.ride) {
         const o = game.ride.order;
         if (game.ride.phase !== "riding" && game.ride.phase !== "leaving") chip(o.pickup.x, o.pickup.z, "A", "#10b981", true);
         chip(o.dropoff.x, o.dropoff.z, "B", "#f43f5e", game.ride.phase === "riding");

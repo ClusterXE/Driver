@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Chat from "./components/Chat";
+import Dialog from "./components/Dialog";
 import Hud from "./components/Hud";
 import Phone from "./components/Phone";
 import Shop from "./components/Shop";
@@ -10,8 +11,10 @@ const zero = () => 0;
 
 const KEYS = [
   ["WASD / стрелки", "езда (в режиме «Повороты» — выбор направления)"],
-  ["Пробел · H", "ручник · сигнал"],
-  ["1 2 3", "ответы пассажиру"],
+  ["Пробел · H", "ручник (с поворотом — дрифт) · сигнал"],
+  ["Shift", "нитро"],
+  ["J", "особые задания"],
+  ["1 2 3 4", "ответы пассажиру и в диалогах"],
   ["Q · Tab · Enter", "приложения · увеличить телефон · принять"],
   ["T · C", "режим управления · масштаб"],
   ["M · N", "радио · следующая станция"],
@@ -69,6 +72,7 @@ export default function App() {
           <Hud game={game} touch={touch} />
           <Chat game={game} touch={touch} />
           {game.shopOpen && <Shop game={game} />}
+          {game.dialog && game.mode === "play" && <Dialog game={game} />}
         </>
       )}
 

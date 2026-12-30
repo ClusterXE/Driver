@@ -290,7 +290,7 @@ export class GameAudio {
     this.rainGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
   }
 
-  play(kind: "order" | "horn" | "crash" | "cash" | "bad" | "door" | "thunder" | "train" | "msg") {
+  play(kind: "order" | "horn" | "crash" | "cash" | "bad" | "door" | "thunder" | "train" | "msg" | "pop" | "shot" | "siren" | "nitro") {
     const ctx = this.ctx;
     if (!ctx) return;
     const t = ctx.currentTime;
@@ -304,5 +304,9 @@ export class GameAudio {
     if (kind === "thunder") this.hit(t + 0.4, 2.2, 0.5, 220, s, "lowpass");
     if (kind === "train") [311, 370].forEach((f) => this.tone(f, t, 1.1, "sawtooth", 0.05, s, 900, 0.08));
     if (kind === "msg") this.tone(1175, t, 0.12, "sine", 0.1, s);
+    if (kind === "pop") for (let i = 0; i < 6; i++) this.hit(t + i * 0.09 + Math.random() * 0.04, 0.08, 0.5, 1800 + Math.random() * 2000, s);
+    if (kind === "shot") this.hit(t, 0.07, 0.25, 1200, s);
+    if (kind === "siren") [660, 880, 660, 880].forEach((f, i) => this.tone(f, t + i * 0.28, 0.28, "square", 0.035, s, 1600));
+    if (kind === "nitro") this.hit(t, 0.7, 0.35, 700, s);
   }
 }

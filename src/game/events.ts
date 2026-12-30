@@ -24,7 +24,7 @@ export interface CityEvent {
 
 export type EventType =
   | "festival" | "market" | "concert" | "fire" | "accident" | "roadworks" | "wedding" | "rally"
-  | "marathon" | "filming" | "icecream" | "camp" | "yoga" | "carmeet" | "parade" | "dogshow" | "flashmob" | "fishing";
+  | "marathon" | "filming" | "icecream" | "camp" | "yoga" | "carmeet" | "parade" | "dogshow" | "flashmob" | "fishing" | "magician" | "skaters" | "premiere" | "pillows" | "robbery";
 
 const INFO: Record<EventType, { title: string; icon: string; at: Anchor["kind"][] }> = {
   festival: { title: "Фестиваль еды", icon: "🎪", at: ["plaza", "park", "promenade"] },
@@ -45,6 +45,11 @@ const INFO: Record<EventType, { title: string; icon: string; at: Anchor["kind"][
   dogshow: { title: "Выставка собак", icon: "🐕", at: ["park", "forest"] },
   flashmob: { title: "Флешмоб", icon: "💃", at: ["plaza", "lot", "park"] },
   fishing: { title: "Соревнования рыбаков", icon: "🎣", at: ["promenade"] },
+  magician: { title: "Фокусник парит над площадью", icon: "🎩", at: ["plaza", "park", "lot"] },
+  skaters: { title: "Скейт-баттл", icon: "🛹", at: ["lot", "plaza", "promenade"] },
+  premiere: { title: "Кинопремьера", icon: "🌟", at: ["plaza", "lot"] },
+  pillows: { title: "Бой подушками", icon: "🪶", at: ["plaza", "park"] },
+  robbery: { title: "Ограбление!", icon: "🚔", at: ["curb"] },
 };
 
 const lamCache = new Map<number, THREE.MeshLambertMaterial>();
@@ -93,7 +98,7 @@ export class CityLife {
     this.crowd = crowd;
     scene.add(this.group);
     this.populate();
-    for (let k = 0; k < 12; k++) this.spawn(null);
+    for (let k = 0; k < 17; k++) this.spawn(null);
   }
 
   private populate() {
@@ -540,6 +545,59 @@ export class CityLife {
           }
         P(0, -5, { pose: "dance", h: 0, color: 0xec4899 });
         break;
+      case "magician": {
+        P(0, 0, { pose: "wave", lift: 1.6, color: 0x111827, h: 0 });
+        box(g, 0x111827, 0, 3.9, 0, 0.6, 0.7, 0.6);
+        const cards: THREE.Mesh[] = [];
+        for (let k = 0; k < 10; k++) cards.push(box(g, k % 2 ? 0xffffff : 0xef4444, 0, 2, 0, 0.35, 0.5, 0.04));
+        crowdRing(18, 3, 6, "stand");
+        ev.update = (t) => cards.forEach((c, i) => {
+          c.position.set(Math.cos(t * 2 + i * 0.63) * 2, 2.4 + Math.sin(t * 3 + i) * 0.6, Math.sin(t * 2 + i * 0.63) * 2);
+          c.rotation.y = t * 4 + i;
+        });
+        break;
+      }
+      case "skaters": {
+        for (const s of [-6, 6]) box(g, 0x64748b, s, 0.6, 0, 1.6, 1.2, 5);
+        for (let k = 0; k < 5; k++) P(-5 + k, -2 + k, { pose: "run", lift: 0.2, path: [{ x: ev.x - 4.5, z: ev.z - 3 + k * 1.5 }, { x: ev.x + 4.5, z: ev.z - 2 + k }], speed: rnd(3, 5) });
+        crowdRing(8, 5, 7, "stand", 0, 0, 0.6, 2.6);
+        break;
+      }
+      case "premiere": {
+        box(g, 0xb91c1c, 0, 0.04, 0, 2.6, 0.06, 12);
+        const flashes: THREE.Mesh[] = [];
+        for (const s of [-2.6, 2.6]) for (let k = -2; k <= 2; k++) {
+          P(s, k * 2.2, { h: face(s, 0), pose: "wave" });
+          flashes.push(mesh(g, unitBall, glow(0xffffff), s * 0.85, 1.7, k * 2.2 + 0.5, 0.15, 0.15, 0.15));
+        }
+        P(0, 0, { pose: "walk", color: 0xfacc15, path: [{ x: ev.x, z: ev.z - 5 }, { x: ev.x, z: ev.z + 5 }], speed: 0.8 });
+        ev.update = (t) => flashes.forEach((m, i) => m.scale.setScalar(Math.sin(t * 9 + i * 7.3) > 0.93 ? 0.6 : 0.08));
+        break;
+      }
+      case "pillows": {
+        const pillows: THREE.Mesh[] = [];
+        for (let k = 0; k < 18; k++) {
+          P(rnd(-4, 4), rnd(-4, 4), { pose: "dance" });
+          pillows.push(box(g, 0xffffff, rnd(-4, 4), 2, rnd(-4, 4), 0.6, 0.25, 0.45));
+        }
+        ev.update = (t) => pillows.forEach((m, i) => {
+          m.position.y = 1.8 + Math.abs(Math.sin(t * 3 + i)) * 1.4;
+          m.rotation.z = t * 3 + i;
+        });
+        break;
+      }
+      case "robbery": {
+        const police = car("car_police", dx * 5, dz * 5, along + 0.5);
+        const police2 = car("car_police", -dx * 5, -dz * 5, along - 0.5);
+        const beacons = [police, police2].map((p) => mesh(p, unitBox, glow(0x2563eb), 0, 2.2, 0, 1, 0.22, 0.35));
+        solid(dx * 5, dz * 5, 1.5);
+        solid(-dx * 5, -dz * 5, 1.5);
+        P(0, 0, { pose: "wave", color: 0x111827 });
+        for (const s of [-2.5, 2.5]) P(dx * s, dz * s, { pose: "work", color: 0x1e3a8a, h: face(dx * s, dz * s) });
+        box(g, 0x22c55e, 0.6, 0.35, 0.3, 0.6, 0.6, 0.6);
+        ev.update = (t) => beacons.forEach((b, i) => (b.material = glow(Math.sin(t * 12 + i * 3) > 0 ? 0x2563eb : 0xef4444)));
+        break;
+      }
       case "carmeet": {
         const names = ["car_sedan", "compact", "car_taxi", "car_hatchback", "car_stationwagon"];
         names.forEach((n, i) => {
@@ -576,7 +634,7 @@ export class CityLife {
     this.t -= dt;
     if (this.t <= 0) {
       this.t = 9;
-      if (this.events.length < 12) {
+      if (this.events.length < 18) {
         const ev = this.spawn(player);
         if (ev) onNew(ev);
       }

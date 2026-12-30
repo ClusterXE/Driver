@@ -7,12 +7,13 @@ import { EDGES, RAIL_X, RIVER, ROAD_HALF, height, pointOn, type V2 } from "./map
 import { legKey, project, roadCost, type Dir } from "./nav";
 import type { Npc, Traffic } from "./traffic";
 
-export type IncidentType = "jam" | "crash" | "works" | "spill" | "geyser" | "herd";
-export type SurpriseType = "dog" | "ball" | "cash" | "ambulance" | "chase" | "ufo";
+export type IncidentType = "jam" | "crash" | "pileup" | "works" | "spill" | "geyser" | "herd";
+export type SurpriseType = "dog" | "ball" | "cash" | "ambulance" | "chase" | "tire" | "cart" | "moose" | "fireworks";
 
 const INFO: Record<IncidentType, { title: string; icon: string; crawl: number; cost: number }> = {
   jam: { title: "Пробка", icon: "🚗", crawl: 2.6, cost: 90 },
   crash: { title: "Авария на дороге", icon: "💥", crawl: 3, cost: 70 },
+  pileup: { title: "Массовая авария", icon: "🚒", crawl: 2.2, cost: 110 },
   works: { title: "Ремонт полотна", icon: "🚧", crawl: 4.5, cost: 40 },
   spill: { title: "Грузовик рассыпал апельсины", icon: "🍊", crawl: 4.5, cost: 40 },
   geyser: { title: "Прорвало трубу", icon: "⛲", crawl: 5, cost: 40 },
@@ -44,7 +45,7 @@ export interface Incident {
 export interface Animal {
   x: number;
   z: number;
-  kind: "cow" | "dog" | "ball";
+  kind: "cow" | "dog" | "ball" | "tire" | "cart" | "moose";
   g: THREE.Group;
   hit: number;
   from: V2;
@@ -99,6 +100,20 @@ function animalMesh(kind: Animal["kind"]) {
     box(g, 0xb45309, 0, 0.85, 0.55, 0.38, 0.38, 0.38);
     box(g, 0x451a03, 0, 0.95, -0.5, 0.1, 0.4, 0.1);
     for (const x of [-0.13, 0.13]) for (const z of [-0.3, 0.3]) box(g, 0x451a03, x, 0.18, z, 0.1, 0.36, 0.1);
+  } else if (kind === "tire") {
+    const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.22, 8, 16), lam(0x111827));
+    wheel.rotation.y = Math.PI / 2;
+    wheel.position.y = 0.75;
+    g.add(wheel);
+  } else if (kind === "cart") {
+    box(g, 0x9ca3af, 0, 0.8, 0, 0.7, 0.6, 1);
+    box(g, 0xef4444, 0, 1.2, -0.55, 0.75, 0.1, 0.1);
+    for (const x of [-0.3, 0.3]) for (const z of [-0.4, 0.4]) box(g, 0x111827, x, 0.2, z, 0.12, 0.4, 0.12);
+  } else if (kind === "moose") {
+    box(g, 0x78350f, 0, 1.5, 0, 0.9, 1, 2);
+    box(g, 0x78350f, 0, 2.3, 1.2, 0.55, 0.6, 0.8);
+    for (const x of [-0.65, 0.65]) box(g, 0xfde68a, x, 2.85, 1.1, 0.8, 0.12, 0.5);
+    for (const x of [-0.3, 0.3]) for (const z of [-0.75, 0.75]) box(g, 0x451a03, x, 0.5, z, 0.18, 1, 0.18);
   } else {
     orb(g, 0xef4444, 0, 0.5, 0, 0.5);
     orb(g, 0xffffff, 0, 0.5, 0, 0.35).scale.set(0.52, 0.15, 0.52);
@@ -170,7 +185,7 @@ export class Incidents {
     return a;
   }
 
-  spawn(player: V2, avoid: number[], type: IncidentType = pick(Object.keys(INFO) as IncidentType[])): Incident | null {
+  spawn(player: V2, avoid: number[], type: IncidentType = pick<IncidentType>(["jam", "jam", "jam", "crash", "crash", "pileup", "works", "spill", "geyser", "herd"])): Incident | null {
     const streets = EDGES.filter((e) => e.kind === "street" && e.len >= 44 && !avoid.includes(e.id));
     let found: { edge: number; dir: Dir; x: number; z: number; dx: number; dz: number; len: number; where: string } | null = null;
     for (let k = 0; k < 60 && !found; k++) {
@@ -185,7 +200,7 @@ export class Incidents {
     }
     if (!found) return null;
     const info = INFO[type];
-    const half = type === "jam" ? Math.min(found.len / 2 - 6, 24) : 13;
+    const half = type === "jam" ? Math.min(found.len / 2 - 6, 30) : type === "pileup" ? 16 : 13;
     const inc: Incident = {
       id: this.nextId++, type, title: info.title, icon: info.icon, where: found.where, edge: found.edge, dir: found.dir,
       x: found.x, z: found.z, ux: found.dx, uz: found.dz, half, ttl: rnd(70, 130), group: new THREE.Group(), obstacles: [], cars: [], animals: [],
@@ -226,7 +241,7 @@ export class Incidents {
 
     switch (inc.type) {
       case "jam":
-        queue(inc.dir, 6, len / 2 + inc.half - 2);
+        queue(inc.dir, 9, len / 2 + inc.half - 2);
         break;
       case "crash": {
         car("car_sedan", 0.3, 1.6, 0.9);
@@ -244,6 +259,34 @@ export class Incidents {
         };
         queue(1, 2, len / 2 - 11);
         queue(-1, 2, len / 2 - 11);
+        break;
+      }
+      case "pileup": {
+        car("car_sedan", 1.2, 3.4, 2.2);
+        car("car_hatchback", -0.9, 0.6, -0.9);
+        const flipped = car("compact", 0.6, -2.6, 0.5);
+        flipped.rotation.z = Math.PI;
+        flipped.position.y = 2;
+        const truck = car("van", -0.6, 6.4, 1.4);
+        const police = car("car_police", 0.4, -8, 0.3);
+        const beacon = box(police, 0x2563eb, 0, 2.2, 0, 1, 0.22, 0.35);
+        const beacon2 = box(truck, 0xef4444, 0, 2.6, 0, 1, 0.22, 0.35);
+        const smoke = Array.from({ length: 9 }, () => orb(g, 0x4b5563, 0, 1.5, 0, 0.4));
+        const fire = Array.from({ length: 4 }, (_, k) => box(g, k % 2 ? 0xf97316 : 0xfacc15, 1.2 + (k - 2) * 0.3, 1.4, 3.4, 0.35, 0.9, 0.35));
+        for (let k = 0; k < 26; k++) box(g, 0x9ca3af, rnd(-4, 4), 0.1, rnd(-8, 8), 0.2, 0.08, 0.3);
+        inc.update = (t) => {
+          const on = Math.sin(t * 12) > 0;
+          beacon.material = lam(on ? 0x2563eb : 0xef4444);
+          beacon2.material = lam(on ? 0xef4444 : 0x2563eb);
+          fire.forEach((m, k) => (m.scale.y = 0.6 + Math.abs(Math.sin(t * 11 + k)) * 0.9));
+          smoke.forEach((m, k) => {
+            const q = (t * 0.3 + k / 9) % 1;
+            m.position.set(1.2 + q * 2, 1.6 + q * 7, 3.4);
+            m.scale.setScalar(0.3 + q * 1.4);
+          });
+        };
+        queue(1, 4, len / 2 - 13);
+        queue(-1, 4, len / 2 - 13);
         break;
       }
       case "works": {
@@ -320,19 +363,23 @@ export class Incidents {
   private surprise(player: { x: number; z: number; h: number; speed: number }): SurpriseType | null {
     const pr = project(player);
     const e = EDGES[pr.edge];
-    if (e.kind !== "street" || pr.dist > ROAD_HALF) return null;
+    if ((e.kind !== "street" && e.kind !== "road") || pr.dist > ROAD_HALF) return null;
     const fwd = Math.sin(player.h) * pr.dx + Math.cos(player.h) * pr.dz >= 0 ? 1 : -1;
     const dx = pr.dx * fwd;
     const dz = pr.dz * fwd;
-    const type = pick<SurpriseType>(["dog", "dog", "ball", "cash", "cash", "ambulance", "chase", "ufo"]);
+    const type = e.kind === "road"
+      ? pick<SurpriseType>(["moose", "moose", "tire", "cash", "fireworks"])
+      : pick<SurpriseType>(["dog", "ball", "cash", "cash", "ambulance", "chase", "tire", "cart", "fireworks"]);
     const centre = pointOn(e, pr.s);
     const at = (ahead: number, side: number) => ({ x: centre.x + dx * ahead - dz * side, z: centre.z + dz * ahead + dx * side });
     const room = fwd > 0 ? e.len - pr.s : pr.s;
 
-    if (type === "dog" || type === "ball") {
+    if (type === "fireworks") {
+      // только зрелище: салют рисует движок
+    } else if (type === "dog" || type === "ball" || type === "tire" || type === "cart" || type === "moose") {
       if (room < 32) return null;
       const s = Math.random() < 0.5 ? 1 : -1;
-      this.animal(type, at(26, s * 6.8), at(27, -s * 6.8), type === "dog" ? 6 : 4, 0);
+      this.animal(type, at(26, s * 6.8), at(27, -s * 6.8), { dog: 6, ball: 4, tire: 7, cart: 4.5, moose: 2.8 }[type], 0);
     } else if (type === "cash") {
       if (room < 34) return null;
       const p = at(28, 2.4);
@@ -342,16 +389,6 @@ export class Incidents {
       g.position.set(p.x, height(p.x, p.z), p.z);
       this.group.add(g);
       this.flyers.push({ type, g, x: p.x, z: p.z, vx: 0, vz: 0, ttl: 22 });
-    } else if (type === "ufo") {
-      const g = new THREE.Group();
-      orb(g, 0x94a3b8, 0, 0, 0, 1).scale.set(3.2, 0.8, 3.2);
-      orb(g, 0x67e8f9, 0, 0.7, 0, 1.3);
-      for (let k = 0; k < 8; k++) orb(g, 0xfacc15, Math.cos(k * 0.785) * 2.8, -0.1, Math.sin(k * 0.785) * 2.8, 0.25);
-      const beam = new THREE.Mesh(new THREE.ConeGeometry(3, 11, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0x86efac, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide }));
-      beam.position.y = -5.5;
-      g.add(beam);
-      this.group.add(g);
-      this.flyers.push({ type, g, x: player.x, z: player.z, vx: 0, vz: 0, ttl: 8 });
     } else {
       // скорая или погоня проносятся по встречной полосе
       if (room < 40) return null;
@@ -390,8 +427,8 @@ export class Incidents {
     this.time = time;
     this.spawnT -= dt;
     if (this.spawnT <= 0) {
-      this.spawnT = rnd(18, 30);
-      if (this.list.length < 3) {
+      this.spawnT = rnd(11, 19);
+      if (this.list.length < 5) {
         const i = this.spawn(player, avoid);
         if (i) on.incident(i);
       }
@@ -418,7 +455,7 @@ export class Incidents {
         a.k = Math.min(1, a.k + (a.speed * dt) / len);
         a.x = a.from.x + (a.to.x - a.from.x) * a.k;
         a.z = a.from.z + (a.to.z - a.from.z) * a.k;
-        if (a.kind === "ball") a.g.rotation.x += dt * 8;
+        if (a.kind === "ball" || a.kind === "tire") a.g.children[0].rotation.x += dt * 8;
         if (a.k >= 1) {
           if (a.kind === "cow") {
             // постояли на обочине — и обратно
@@ -435,7 +472,7 @@ export class Incidents {
       }
       const hop = a.wait <= 0 && a.k < 1 ? Math.abs(Math.sin(time * (a.kind === "cow" ? 5 : 12))) * (a.kind === "ball" ? 0.8 : 0.12) : 0;
       a.g.position.set(a.x, height(a.x, a.z) + hop, a.z);
-      if (near < (a.kind === "cow" ? 2.4 : 1.8) && !a.hit && Math.abs(player.speed) > 2.5) {
+      if (near < (a.kind === "cow" || a.kind === "moose" ? 2.4 : 1.8) && !a.hit && Math.abs(player.speed) > 2.5) {
         a.hit = 4;
         on.hit(a.kind);
       }
@@ -446,12 +483,7 @@ export class Incidents {
       f.x += f.vx * dt;
       f.z += f.vz * dt;
       let done = f.ttl <= 0;
-      if (f.type === "ufo") {
-        f.x += (player.x - f.x) * Math.min(1, dt);
-        f.z += (player.z - f.z) * Math.min(1, dt);
-        f.g.position.set(f.x, height(f.x, f.z) + 12 + Math.sin(time * 3) * 0.6 + Math.max(0, 2 - f.ttl) * 20, f.z);
-        f.g.rotation.y = time * 2;
-      } else if (f.type === "cash") {
+      if (f.type === "cash") {
         f.g.rotation.y = time * 2;
         f.g.position.y = height(f.x, f.z) + Math.abs(Math.sin(time * 3)) * 0.4;
         if (Math.hypot(f.x - player.x, f.z - player.z) < 3.4) {

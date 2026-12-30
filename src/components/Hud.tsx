@@ -79,12 +79,27 @@ export default function Hud({ game, touch }: { game: Game; touch: boolean }) {
 
       <div className={`absolute z-10 rounded-2xl bg-[#10131a]/90 p-3 text-white ring-1 ring-white/10 backdrop-blur ${touch ? "left-2 top-[200px] scale-90" : "bottom-3 left-3"}`}>
         <div className="mb-1.5 flex items-end gap-1.5">
-          <span className={`text-4xl font-bold leading-none tabular-nums ${game.kmh > 67 ? "text-rose-400" : ""}`}>{game.kmh}</span>
+          <span className={`text-4xl font-bold leading-none tabular-nums ${game.kmh > (game.onHighway ? 112 : 67) ? "text-rose-400" : ""}`}>{game.kmh}</span>
           <span className="text-[10px] text-slate-500">км/ч</span>
-          <span className="ml-auto flex h-7 w-7 items-center justify-center rounded-full border-[3px] border-rose-500 bg-white text-[10px] font-bold text-[#14161b]">65</span>
+          <span className="ml-auto flex h-7 w-7 items-center justify-center rounded-full border-[3px] border-rose-500 bg-white text-[10px] font-bold text-[#14161b]">{game.onHighway ? 110 : 65}</span>
         </div>
         <Bar icon="fuel" value={save.fuel} />
         <Bar icon="wrench" value={save.health} />
+        <div className="flex items-center gap-1.5 text-sky-300" title="Нитро — Shift">
+          <span className="w-3 text-[10px] font-black">N</span>
+          <div className="h-1 w-20 overflow-hidden rounded-full bg-white/10">
+            <div className={`h-full ${game.boosting ? "bg-orange-400" : "bg-sky-400"}`} style={{ width: `${(game.nitro / game.nitroCap) * 100}%` }} />
+          </div>
+          <span className="w-7 text-right text-[10px]">⇧</span>
+        </div>
+        {(game.heat > 5 || game.wanted) && (
+          <div className="mt-1 flex items-center gap-1.5 text-rose-300" title="Внимание полиции">
+            <span className="w-3 text-[10px]">🚓</span>
+            <div className="h-1 w-20 overflow-hidden rounded-full bg-white/10">
+              <div className="h-full bg-rose-500" style={{ width: `${game.wanted ? 100 : game.heat}%` }} />
+            </div>
+          </div>
+        )}
         <button onClick={(e) => { game.setShop(true); e.currentTarget.blur(); }} className="mt-2 w-full rounded-lg bg-white/[.08] py-1 text-[11px] font-semibold hover:bg-white/15">🏪 Бизнес · B</button>
         <div className="mt-1 flex rounded-lg bg-white/[.06] p-0.5 text-[10px] font-semibold">
           {(["full", "turns"] as const).map((m) => (
@@ -96,6 +111,27 @@ export default function Hud({ game, touch }: { game: Game; touch: boolean }) {
         <button onClick={(e) => { game.togglePause(); e.currentTarget.blur(); }} className="mt-1 w-full rounded-md py-0.5 text-[10px] text-slate-500 hover:text-white">Пауза · Esc</button>
       </div>
 
+      <div className="pointer-events-none absolute right-3 top-3 z-10 flex w-60 flex-col items-end gap-1.5 text-white max-[1100px]:right-2 max-[1100px]:top-[168px]">
+        {game.wanted && (
+          <div className="animate-pulse rounded-xl bg-rose-600 px-3 py-1.5 text-right text-[12px] font-bold shadow-lg">
+            РОЗЫСК · до полиции {Math.round(game.pursuit.gap)} м
+            {game.wanted.bust > 0.1 && <div className="mt-1 h-1.5 w-40 overflow-hidden rounded-full bg-black/30"><div className="h-full bg-white" style={{ width: `${Math.min(100, (game.wanted.bust / 1.8) * 100)}%` }} /></div>}
+          </div>
+        )}
+        {game.mission && (
+          <div className="rounded-xl bg-[#10131a]/92 px-3 py-2 text-right shadow-lg ring-1 ring-violet-400/40">
+            <div className="text-[10px] font-semibold text-violet-300">{game.mission.def.icon} {game.mission.def.title} · {game.mission.i + 1}/{game.mission.def.stages.length}</div>
+            <div className="text-[12px] font-semibold leading-snug">{game.mission.def.stages[game.mission.i].goal}</div>
+            {game.mission.left !== null && <div className={`text-lg font-bold tabular-nums ${game.mission.left < 10 ? "text-rose-400" : "text-amber-300"}`}>{Math.ceil(game.mission.left)} с</div>}
+          </div>
+        )}
+      </div>
+      {game.driftScore > 10 && (
+        <div className="pointer-events-none absolute left-1/2 top-[45%] z-10 -translate-x-1/2 -translate-y-24 text-2xl font-black italic text-amber-300 drop-shadow-[0_2px_4px_rgba(0,0,0,.8)]">
+          ДРИФТ {Math.round(game.driftScore)}
+        </div>
+      )}
+
       {turns && <TurnPad game={game} />}
       {touch && !turns && (
         <>
@@ -104,6 +140,8 @@ export default function Hud({ game, touch }: { game: Game; touch: boolean }) {
             <Hold game={game} code="KeyD">▶</Hold>
           </div>
           <div className="absolute bottom-4 right-3 z-20 flex items-end gap-2">
+            <Hold game={game} code="ShiftLeft" className="!h-14 !w-14 !text-sm font-black">NOS</Hold>
+            <Hold game={game} code="Space" className="!h-14 !w-14 !text-xs font-black">ДРИФТ</Hold>
             <Hold game={game} code="KeyS">▼</Hold>
             <Hold game={game} code="KeyW" className="!h-20 !w-20">▲</Hold>
           </div>

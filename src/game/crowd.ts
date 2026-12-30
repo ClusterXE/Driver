@@ -1,6 +1,6 @@
 // Толпа: все люди рисуются несколькими InstancedMesh.
 import * as THREE from "three";
-import { height, lightState, type V2 } from "./map";
+import { height, isRoad, lightState, pushOffRoad, type V2 } from "./map";
 
 export type Pose = "walk" | "run" | "stand" | "dance" | "sit" | "wave" | "work" | "cross";
 
@@ -28,6 +28,8 @@ export interface Person {
   signal?: { node: number; alongX: boolean };
   dog?: boolean;
   hidden?: boolean;
+  /** клиент такси: ему можно подойти к машине по проезжей части */
+  free?: boolean;
 }
 
 const MAX = 460;
@@ -90,7 +92,21 @@ export class Crowd {
       p.scare = Math.max(0, p.scare - dt);
       p.wait = Math.max(0, p.wait - dt);
       let moving = false;
-      if (p.path && p.wait <= 0) {
+      const guarded = p.pose !== "cross" && !p.free;
+      // кто оказался на проезжей части (отпрыгнул от машины) — сразу уходит на тротуар
+      if (guarded && p.scare < 1.5 && isRoad(p.x, p.z)) {
+        const safe = pushOffRoad({ x: p.x, z: p.z });
+        const dx = safe.x - p.x;
+        const dz = safe.z - p.z;
+        const d = Math.hypot(dx, dz);
+        if (d > 0.05) {
+          const step = Math.min(d, 4 * dt);
+          p.x += (dx / d) * step;
+          p.z += (dz / d) * step;
+          p.h = Math.atan2(dx, dz);
+          moving = true;
+        }
+      } else if (p.path && p.wait <= 0) {
         const target = p.path[p.seg];
         const dx = target.x - p.x;
         const dz = target.z - p.z;
@@ -131,6 +147,14 @@ export class Crowd {
               }
               p.seg += p.dir;
             }
+          } else if (guarded && isRoad(p.x + (dx / dist) * 0.7, p.z + (dz / dist) * 0.7)) {
+            // впереди дорога вне перехода — разворачиваемся
+            if (p.loop) p.seg = (p.seg + 1) % p.path.length;
+            else {
+              p.dir = -p.dir as 1 | -1;
+              p.seg = Math.max(0, Math.min(p.path.length - 1, p.seg + p.dir));
+            }
+            p.wait = 0.4 + Math.random();
           } else {
             p.x += (dx / dist) * sp * dt;
             p.z += (dz / dist) * sp * dt;

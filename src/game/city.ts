@@ -4,7 +4,7 @@ import { GROUND, NO_TEX, isKay, model } from "./assets";
 import { Builder, rgb, type RGB } from "./builder";
 import { World } from "./collision";
 import {
-  BOUNDS, CANAL, CANAL_BRIDGE_ROWS, CROSSING_ROWS, EDGES, FOREST_A, NODES, POND, RAIL_X, RIVER, RIVER_BRIDGES,
+  BOUNDS, CANAL, CANAL_BRIDGE_ROWS, COUNTRY, CROSSING_ROWS, EDGES, FOREST_A, NODES, POND, RAIL_X, RIVER, RIVER_BRIDGES,
   ROAD_HALF, WALK, X, YARDS, Z, cellRect, groundHeight, height, isWater, pointOn, rng, zoneOf, type V2, type Zone,
 } from "./map";
 import { buildLandmarks, FERRIS } from "./landmarks";
@@ -83,7 +83,7 @@ export function buildCity(): City {
     return { x0: Math.min(p.x, q.x), x1: Math.max(p.x, q.x), z0: Math.min(p.z, q.z), z1: Math.max(p.z, q.z) };
   });
   const near = (x: number, z: number, d: number) => streets.some((s) => x > s.x0 - d && x < s.x1 + d && z > s.z0 - d && z < s.z1 + d);
-  const paths = EDGES.filter((e) => e.kind !== "street");
+  const paths = EDGES.filter((e) => e.kind === "yard" || e.kind === "park");
   const nearPath = (x: number, z: number, d: number) =>
     paths.some((e) => {
       for (let s = 0; s <= e.len; s += 2) {
@@ -650,11 +650,16 @@ export function buildCity(): City {
     const off = 3 + rand() * 30;
     const x = side < 2 ? BOUNDS.x0 - 20 + t * (BOUNDS.x1 - BOUNDS.x0 + 40) : side === 2 ? BOUNDS.x0 - off + 2 : BOUNDS.x1 + off - 2;
     const z = side >= 2 ? BOUNDS.z0 - 20 + t * (BOUNDS.z1 - BOUNDS.z0 + 40) : side === 0 ? BOUNDS.z0 - off + 2 : BOUNDS.z1 + off - 2;
-    if (near(x, z, 9) || isWater(x, z) || Math.abs(x - RAIL_X) < 5) continue;
+    if (near(x, z, 9) || isWater(x, z) || Math.abs(x - RAIL_X) < 5 || (x > BOUNDS.x1 - 12 && Math.abs(z) < 13)) continue;
     b.place(side % 2 ? "pine" : "oak", x, gh(x, z), z, rand() * 6, 0.9 + rand() * 0.6);
   }
   world.box(BOUNDS.x0 - 20, BOUNDS.x0, BOUNDS.z0, BOUNDS.z1);
-  world.box(BOUNDS.x1, BOUNDS.x1 + 20, BOUNDS.z0, BOUNDS.z1);
+  // в восточной стене — выезд на загородное шоссе
+  world.box(BOUNDS.x1, BOUNDS.x1 + 8, BOUNDS.z0, -9);
+  world.box(BOUNDS.x1, BOUNDS.x1 + 8, 9, BOUNDS.z1);
+  world.box(COUNTRY.x0 + 8, COUNTRY.x1, COUNTRY.z0 - 10, COUNTRY.z0);
+  world.box(COUNTRY.x0 + 8, COUNTRY.x1, COUNTRY.z1, COUNTRY.z1 + 10);
+  world.box(COUNTRY.x1, COUNTRY.x1 + 10, COUNTRY.z0, COUNTRY.z1);
   world.box(BOUNDS.x0, BOUNDS.x1, BOUNDS.z0 - 20, BOUNDS.z0);
   world.box(BOUNDS.x0, BOUNDS.x1, BOUNDS.z1, BOUNDS.z1 + 20);
 

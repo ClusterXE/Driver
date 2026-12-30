@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { PAX, WEATHER, timeInfo } from "../game/economy";
+import { MISSIONS } from "../game/missions";
 import type { Game, PhoneTab } from "../game/engine";
 import MapView from "./MapView";
 import { Btn, Icon, Stars, clock, money } from "./ui";
@@ -7,6 +8,7 @@ import { Btn, Icon, Stars, clock, money } from "./ui";
 const TABS: { id: PhoneTab; label: string }[] = [
   { id: "orders", label: "Заказы" },
   { id: "nav", label: "Маршрут" },
+  { id: "quests", label: "Задания" },
   { id: "radio", label: "Радио" },
   { id: "biz", label: "Гараж" },
 ];
@@ -122,7 +124,7 @@ function NavApp({ game }: { game: Game }) {
     <div className="relative h-full overflow-hidden">
       <MapView game={game} overview={overview} />
       {t && m && (
-        <div className="absolute left-1.5 top-1.5 flex max-w-[78%] items-stretch overflow-hidden rounded-lg bg-[#10131a]/95 shadow-lg ring-1 ring-white/10">
+        <div className="absolute left-1 top-1 flex max-w-[78%] items-stretch overflow-hidden rounded-lg bg-[#10131a]/95 shadow-lg ring-1 ring-white/10">
           <div className="flex w-8 items-center justify-center bg-blue-500 text-white"><Icon name={m.kind} size={20} /></div>
           <div className="min-w-0 px-2 py-0.5">
             <div className="text-sm font-bold leading-tight tabular-nums">{dm} <span className="text-[10px] font-medium text-slate-400">м</span></div>
@@ -130,18 +132,18 @@ function NavApp({ game }: { game: Game }) {
           </div>
         </div>
       )}
-      <div className="absolute right-1.5 top-1.5 flex flex-col gap-1">
+      <div className="absolute right-1 top-1 flex flex-col gap-1">
         {[
           { icon: overview ? "nav" : "layers", on: overview, act: () => setOverview(!overview), title: "Вид карты" },
           { icon: "fuel", on: game.navStation, act: () => game.toggleStationNav(), title: "Маршрут на АЗС" },
         ].map((b) => (
           <button key={b.title} title={b.title} onClick={(e) => { b.act(); e.currentTarget.blur(); }}
-            className={`flex h-7 w-7 items-center justify-center rounded-md ring-1 ring-white/10 ${b.on ? "bg-amber-400 text-[#14161b]" : "bg-[#10131a]/90 text-slate-200"}`}>
+            className={`flex h-6 w-6 items-center justify-center rounded-md ring-1 ring-white/10 ${b.on ? "bg-amber-400 text-[#14161b]" : "bg-[#10131a]/90 text-slate-200"}`}>
             <Icon name={b.icon} size={15} />
           </button>
         ))}
       </div>
-      <div className="absolute inset-x-1.5 bottom-1.5 flex items-center gap-2 rounded-lg bg-[#10131a]/95 px-2.5 py-1 ring-1 ring-white/10">
+      <div className="absolute inset-x-1 bottom-1 flex items-center gap-2 rounded-lg bg-[#10131a]/95 px-2.5 py-0.5 ring-1 ring-white/10">
         {t ? (
           <>
             <div className="text-sm font-bold tabular-nums text-emerald-300">{eta < 60 ? `${eta} с` : `${Math.floor(eta / 60)}:${String(eta % 60).padStart(2, "0")}`}</div>
@@ -153,6 +155,36 @@ function NavApp({ game }: { game: Game }) {
         )}
         {r?.phase === "riding" && <div className="text-[11px] font-bold text-amber-300">★{r.score.toFixed(1)}</div>}
       </div>
+    </div>
+  );
+}
+
+const GROUPS = { hero: "Герои", action: "Боевик", case: "Расследования" };
+
+function QuestApp({ game }: { game: Game }) {
+  const m = game.mission;
+  if (m)
+    return (
+      <div className="flex h-full flex-col gap-1 overflow-y-auto p-2 text-[11px]">
+        <div className={label}>{m.def.client} · этап {m.i + 1} из {m.def.stages.length}</div>
+        <div className="text-sm font-bold">{m.def.icon} {m.def.title}</div>
+        <div className={`${card} px-2 py-1`}>{m.def.stages[m.i].goal}</div>
+        <Btn tone="bad" className="mt-auto w-full shrink-0" onClick={() => game.cancelMission()}>Отменить задание</Btn>
+      </div>
+    );
+  return (
+    <div className="flex h-full flex-col gap-1 overflow-y-auto p-1.5">
+      {game.ride && <div className="text-center text-[10px] text-slate-500">Сначала завершите поездку</div>}
+      {MISSIONS.map((q) => (
+        <div key={q.id} className={`${card} flex shrink-0 items-center gap-2 px-2 py-1`} title={q.brief}>
+          <span className="text-lg">{q.icon}</span>
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-[11px] font-bold">{q.title}</div>
+            <div className="truncate text-[9px] text-slate-500">{GROUPS[q.group]} · <b className="text-amber-300">{money(q.reward)}</b>{game.save.missionsDone.includes(q.id) && " · ✓ пройдено (повтор ½)"}</div>
+          </div>
+          <Btn tone="accent" disabled={!!game.ride} onClick={() => game.startMission(q.id)}>Старт</Btn>
+        </div>
+      ))}
     </div>
   );
 }
@@ -216,22 +248,22 @@ function BizApp({ game }: { game: Game }) {
 export default function Phone({ game }: { game: Game }) {
   const tab = game.phoneTab;
   return (
-    <div className={`absolute left-1/2 top-1.5 z-20 w-[430px] max-w-[calc(100vw-12px)] [@media(max-height:560px)]:scale-[.72] origin-top -translate-x-1/2 transition-transform ${game.phoneBig ? "scale-[1.35] max-sm:scale-100" : ""}`}>
+    <div className={`absolute left-1/2 top-1.5 z-20 w-[398px] max-w-[calc(100vw-12px)] [@media(max-height:560px)]:scale-[.72] origin-top -translate-x-1/2 transition-transform ${game.phoneBig ? "scale-[1.35] max-sm:scale-100" : ""}`}>
       <div className="rounded-[26px] bg-[#05060a] p-[5px] shadow-2xl ring-1 ring-white/15">
-        <div className="flex h-[184px] overflow-hidden rounded-[21px] bg-[#10131a] text-slate-100">
-          <nav className="flex w-12 shrink-0 flex-col items-stretch border-r border-white/[.07] py-1">
+        <div className="flex h-[148px] overflow-hidden rounded-[21px] bg-[#10131a] text-slate-100">
+          <nav className="flex w-11 shrink-0 flex-col items-stretch border-r border-white/[.07]">
             {TABS.map((t) => (
               <button key={t.id} onClick={(e) => { game.setTab(t.id); e.currentTarget.blur(); }}
-                className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 ${tab === t.id ? "text-amber-400" : "text-slate-500 hover:text-slate-300"}`}>
-                {tab === t.id && <i className="absolute left-0 h-6 w-0.5 rounded-r bg-amber-400" />}
-                <Icon name={t.id} size={15} />
-                <span className="text-[8px] font-semibold">{t.label}</span>
-                {t.id === "orders" && game.orders.length > 0 && !game.ride && <i className="absolute right-2 top-1.5 h-1.5 w-1.5 rounded-full bg-emerald-400" />}
+                className={`relative flex min-h-0 flex-1 flex-col items-center justify-center ${tab === t.id ? "text-amber-400" : "text-slate-500 hover:text-slate-300"}`}>
+                {tab === t.id && <i className="absolute left-0 h-5 w-0.5 rounded-r bg-amber-400" />}
+                <Icon name={t.id} size={13} />
+                <span className="text-[7px] font-semibold leading-tight">{t.label}</span>
+                {t.id === "orders" && game.orders.length > 0 && !game.ride && <i className="absolute right-1.5 top-1 h-1.5 w-1.5 rounded-full bg-emerald-400" />}
               </button>
             ))}
           </nav>
           <div className="flex min-w-0 flex-1 flex-col">
-            <header className="flex items-center justify-between border-b border-white/[.07] px-2.5 py-1 text-[10px] tabular-nums text-slate-400">
+            <header className="flex items-center justify-between border-b border-white/[.07] px-2.5 py-0.5 text-[10px] tabular-nums text-slate-400">
               <span>{clock(game.save.minutes)} · день {game.save.day}</span>
               <span>{WEATHER[game.weather].icon} {WEATHER[game.weather].label}</span>
               <span className="text-amber-300">★ {game.rating.toFixed(1)}</span>
@@ -240,6 +272,7 @@ export default function Phone({ game }: { game: Game }) {
             <div className="min-h-0 flex-1">
               {tab === "orders" && <OrdersApp game={game} />}
               {tab === "nav" && <NavApp game={game} />}
+              {tab === "quests" && <QuestApp game={game} />}
               {tab === "radio" && <RadioApp game={game} />}
               {tab === "biz" && <BizApp game={game} />}
             </div>

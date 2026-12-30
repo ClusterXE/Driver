@@ -7,6 +7,8 @@ export const Z = [-180, -124, -68, 0, 56, 120, 176];
 export const ROAD_HALF = 5;
 export const WALK = 8; // край тротуара от оси дороги
 export const BOUNDS = { x0: -242, x1: 198, z0: -190, z1: 186 };
+/** загород к востоку от города */
+export const COUNTRY = { x0: 198, x1: 640, z0: -14, z1: 150 };
 export const RIVER = { z0: -46, z1: -22 };
 export const CANAL = { x0: 86, x1: 98, z0: -22 };
 export const RAIL_X = -92;
@@ -29,7 +31,7 @@ export const smooth = (a: number, b: number, v: number) => {
 
 /** Высота рельефа без мостов */
 export function groundHeight(x: number, z: number) {
-  return 9 * smooth(-128, -205, x) * smooth(-76, -150, z) + 6 * smooth(132, 186, x) * smooth(16, 110, z);
+  return 9 * smooth(-128, -205, x) * smooth(-76, -150, z) + 6 * smooth(132, 186, x) * smooth(16, 110, z) * (1 - smooth(192, 224, x));
 }
 
 /** Высота проезжей поверхности (с учётом арок мостов) */
@@ -44,7 +46,7 @@ export function height(x: number, z: number) {
   return h;
 }
 
-export type EdgeKind = "street" | "yard" | "park";
+export type EdgeKind = "street" | "yard" | "park" | "road";
 
 export interface Node {
   id: number;
@@ -215,6 +217,44 @@ parkPts.forEach((p, k) => addEdge("park", p, k === 8 ? "Лесопарк" : "Ц�
 for (const [i, j] of SIGNALS) {
   const n = NODES.find((q) => q.x === X[i] && q.z === Z[j]);
   if (n) n.signal = true;
+}
+
+// ---------- загородные дороги ----------
+addEdge("road", [{ x: X[7], z: 0 }, { x: 262, z: 0 }], "Загородное шоссе");
+addEdge("road", [...curve({ x: 262, z: 0 }, { x: 330, z: 0 }, { x: 350, z: 40 }), ...curve({ x: 350, z: 40 }, { x: 370, z: 80 }, { x: 420, z: 80 })], "Берёзовый тракт");
+addEdge("road", [{ x: 420, z: 80 }, { x: 500, z: 80 }, ...curve({ x: 500, z: 80 }, { x: 532, z: 82 }, { x: 540, z: 116 })], "дер. Берёзовка");
+addEdge("road", [...curve({ x: 420, z: 80 }, { x: 436, z: 10 }, { x: 486, z: 10 }), { x: 590, z: 10 }], "Аэропортовое шоссе");
+addEdge("road", [...curve({ x: 590, z: 10 }, { x: 624, z: 14 }, { x: 618, z: 66 }), ...curve({ x: 618, z: 66 }, { x: 610, z: 122 }, { x: 540, z: 116 })], "Объездная");
+
+/** сетка проезжей части (1 м) — пешеходы на неё не заходят вне переходов */
+const GX = -250;
+const GZ = -200;
+const GW = 910;
+const GH = 400;
+let roadGrid: Uint8Array | null = null;
+export function isRoad(x: number, z: number) {
+  if (!roadGrid) {
+    roadGrid = new Uint8Array(GW * GH);
+    const half = ROAD_HALF + 0.3;
+    for (const e of EDGES) {
+      if (e.kind !== "street" && e.kind !== "road") continue;
+      for (let k = 1; k < e.pts.length; k++) {
+        const a = e.pts[k - 1];
+        const b = e.pts[k];
+        const vx = b.x - a.x;
+        const vz = b.z - a.z;
+        const l2 = vx * vx + vz * vz || 1;
+        for (let i = Math.floor(Math.min(a.x, b.x) - half); i <= Math.max(a.x, b.x) + half; i++)
+          for (let j = Math.floor(Math.min(a.z, b.z) - half); j <= Math.max(a.z, b.z) + half; j++) {
+            const t = Math.max(0, Math.min(1, ((i + 0.5 - a.x) * vx + (j + 0.5 - a.z) * vz) / l2));
+            if (Math.hypot(i + 0.5 - a.x - vx * t, j + 0.5 - a.z - vz * t) < half) roadGrid[(j - GZ) * GW + (i - GX)] = 1;
+          }
+      }
+    }
+  }
+  const i = Math.floor(x) - GX;
+  const j = Math.floor(z) - GZ;
+  return i >= 0 && j >= 0 && i < GW && j < GH && roadGrid[j * GW + i] === 1;
 }
 
 // ---------- светофоры ----------

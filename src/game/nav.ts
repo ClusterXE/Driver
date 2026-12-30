@@ -7,8 +7,8 @@ export interface Leg {
   dir: Dir;
 }
 
-export const laneOffset = (e: Edge) => (e.kind === "street" ? 2.4 : 1.2);
-export const trimAt = (nodeId: number) => (NODES[nodeId].edges.some((i) => EDGES[i].kind === "street") ? 8 : 4);
+export const laneOffset = (e: Edge) => (e.kind === "street" || e.kind === "road" ? 2.4 : 1.2);
+export const trimAt = (nodeId: number) => (NODES[nodeId].edges.some((i) => EDGES[i].kind === "street" || EDGES[i].kind === "road") ? 8 : 4);
 export const endNode = (l: Leg) => (l.dir > 0 ? EDGES[l.edge].b : EDGES[l.edge].a);
 export const startNode = (l: Leg) => (l.dir > 0 ? EDGES[l.edge].a : EDGES[l.edge].b);
 
@@ -81,7 +81,7 @@ export function findRoute(from: V2, heading: number, to: Target, strict = false,
   const prev = new Array<number>(N).fill(-1);
   const done = new Array<boolean>(N).fill(false);
   const goalEdge = EDGES[to.edge];
-  const weight = (e: Edge) => (e.kind === "street" ? 1 : e.kind === "yard" ? 1.35 : 1.25);
+  const weight = (e: Edge) => (e.kind === "street" || e.kind === "road" ? 1 : e.kind === "yard" ? 1.35 : 1.25);
 
   let bestCost = Infinity;
   let bestPrev = -1;
@@ -246,7 +246,7 @@ export interface Spot {
 export function orientSpot(spot: Spot, dir: Dir) {
   const e = EDGES[spot.edge];
   const p = pointOn(e, spot.s);
-  const off = e.kind === "street" ? 3.6 : 1.7;
+  const off = e.kind === "street" || e.kind === "road" ? 3.6 : 1.7;
   spot.side = dir;
   spot.x = p.x - p.dz * dir * off;
   spot.z = p.z + p.dx * dir * off;
@@ -260,7 +260,7 @@ export function makeSpot(edge: number, s: number): Spot {
 }
 
 const SPOT_EDGES = EDGES.filter((e) => {
-  if (e.kind === "park" || e.len < 24) return false;
+  if (e.kind === "park" || e.kind === "road" || e.len < 24) return false;
   const a = e.pts[0];
   const b = e.pts[e.pts.length - 1];
   const overRiver = Math.min(a.z, b.z) < -30 && Math.max(a.z, b.z) > -30;
