@@ -68,7 +68,7 @@ export default function Hud({ game, touch }: { game: Game; touch: boolean }) {
   const turns = game.control === "turns";
   return (
     <>
-      <div className="pointer-events-none absolute left-3 top-3 z-10 flex flex-col items-start gap-1.5 max-[1100px]:left-1/2 max-[1100px]:top-[250px] max-[1100px]:-translate-x-1/2 max-[1100px]:items-center [@media(max-height:560px)]:!left-2 [@media(max-height:560px)]:!top-2 [@media(max-height:560px)]:!translate-x-0 [@media(max-height:560px)]:!items-start [@media(max-height:560px)]:max-w-[220px]">
+      <div className="pointer-events-none absolute left-3 top-3 z-10 flex flex-col items-start gap-1.5 max-[1100px]:left-1/2 max-[1100px]:top-[200px] max-[1100px]:-translate-x-1/2 max-[1100px]:items-center [@media(max-height:560px)]:!left-2 [@media(max-height:560px)]:!top-2 [@media(max-height:560px)]:!translate-x-0 [@media(max-height:560px)]:!items-start [@media(max-height:560px)]:max-w-[220px]">
         {game.toasts.map((t) => (
           <div key={t.id} className="flex max-w-[260px] items-center gap-2 rounded-lg bg-[#10131a]/92 py-1.5 pl-2 pr-3 text-[12px] font-medium text-white shadow-lg ring-1 ring-white/10">
             <i className={`h-4 w-1 shrink-0 rounded-full ${t.tone === "good" ? "bg-emerald-400" : t.tone === "bad" ? "bg-rose-400" : "bg-blue-400"}`} />
@@ -77,7 +77,7 @@ export default function Hud({ game, touch }: { game: Game; touch: boolean }) {
         ))}
       </div>
 
-      <div className={`absolute z-10 rounded-2xl bg-[#10131a]/90 p-3 text-white ring-1 ring-white/10 backdrop-blur ${touch ? "left-2 top-[250px] scale-90" : "bottom-3 left-3"}`}>
+      <div className={`absolute z-10 rounded-2xl bg-[#10131a]/90 p-3 text-white ring-1 ring-white/10 backdrop-blur ${touch ? "left-2 top-[200px] scale-90" : "bottom-3 left-3"}`}>
         <div className="mb-1.5 flex items-end gap-1.5">
           <span className={`text-4xl font-bold leading-none tabular-nums ${game.kmh > 67 ? "text-rose-400" : ""}`}>{game.kmh}</span>
           <span className="text-[10px] text-slate-500">км/ч</span>
@@ -85,7 +85,8 @@ export default function Hud({ game, touch }: { game: Game; touch: boolean }) {
         </div>
         <Bar icon="fuel" value={save.fuel} />
         <Bar icon="wrench" value={save.health} />
-        <div className="mt-2 flex rounded-lg bg-white/[.06] p-0.5 text-[10px] font-semibold">
+        <button onClick={(e) => { game.setShop(true); e.currentTarget.blur(); }} className="mt-2 w-full rounded-lg bg-white/[.08] py-1 text-[11px] font-semibold hover:bg-white/15">🏪 Бизнес · B</button>
+        <div className="mt-1 flex rounded-lg bg-white/[.06] p-0.5 text-[10px] font-semibold">
           {(["full", "turns"] as const).map((m) => (
             <button key={m} onClick={(e) => { game.setControl(m); e.currentTarget.blur(); }} className={`flex-1 rounded-md px-2 py-1 ${game.control === m ? "bg-amber-400 text-[#14161b]" : "text-slate-400"}`}>
               {m === "full" ? "Руль" : "Повороты"}

@@ -41,6 +41,9 @@ export interface Npc {
   ghost: number;
   stun: number;
   fleet: boolean;
+  /** машина из пробки: исчезает, когда пробка рассосалась и игрок далеко */
+  temp?: boolean;
+  expired?: boolean;
 }
 
 interface Point {
@@ -67,6 +70,8 @@ export class Traffic {
   private boats: { g: THREE.Group; x: number; z: number; v: number }[] = [];
   private ducks: { g: THREE.Group; x: number; z: number; phase: number }[] = [];
   private barriers: Barrier[];
+  /** ограничение скорости из-за пробок и аварий */
+  limit: (x: number, z: number, heading: number) => number = () => Infinity;
 
   constructor(scene: THREE.Scene, barriers: Barrier[]) {
     this.barriers = barriers;
@@ -89,6 +94,22 @@ export class Traffic {
     if (!opts.length) opts = [leg.edge];
     const edge = opts[Math.floor(Math.random() * opts.length)];
     return { edge, dir: EDGES[edge].a === n.id ? 1 : -1 };
+  }
+
+  /** Ставит машину в очередь на участке (по ходу движения на расстоянии s) */
+  addQueued(model: string, leg: Leg, s: number) {
+    const car = this.addCar(model, false);
+    car.temp = true;
+    car.leg = leg;
+    car.path = new Path(this.lanePath(leg));
+    car.path.d = Math.max(0, Math.min(car.path.len - 1, s - Math.min(EDGES[leg.edge].len / 2, trimAt(startNode(leg)))));
+    const p = car.path.at(car.path.d);
+    car.x = p.x;
+    car.z = p.z;
+    car.heading = p.h;
+    car.mesh.group.position.set(p.x, height(p.x, p.z), p.z);
+    car.mesh.group.rotation.y = p.h;
+    return car;
   }
 
   private addCar(model: string, fleet: boolean) {
@@ -118,6 +139,7 @@ export class Traffic {
     car.z = p.z;
     car.heading = p.h;
     this.cars.push(car);
+    return car;
   }
 
   /** Такси нанятых водителей катаются по городу */
@@ -264,6 +286,12 @@ export class Traffic {
 
     for (const [k, l] of this.locks) if ((l.t -= dt) <= 0) this.locks.delete(k);
 
+    const gone = this.cars.filter((c) => c.expired && Math.hypot(c.x - player.x, c.z - player.z) > 60);
+    if (gone.length) {
+      for (const c of gone) this.group.remove(c.mesh.group);
+      this.cars = this.cars.filter((c) => !gone.includes(c));
+    }
+
     for (const c of this.cars) {
       c.ghost = Math.max(0, c.ghost - dt);
       c.stun = Math.max(0, c.stun - dt);
@@ -288,6 +316,7 @@ export class Traffic {
         for (const o of this.cars) if (o !== c) check(o, 12);
       }
       for (const p of people) check(p, 11);
+      target = Math.min(target, this.limit(c.x, c.z, c.heading));
 
       // конец полосы: светофор или очередь на перекрёстке
       const nodeId = endNode(c.leg);

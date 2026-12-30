@@ -5,11 +5,12 @@ import { STATION, STATION_PAD, buildCity, type City } from "./city";
 import { Crowd, person, type Person } from "./crowd";
 import { Dialogue } from "./dialogue";
 import {
-  CARS, DRIVER_DAILY, DRIVER_NAMES, LICENSE_DAILY, PAX, UPGRADES, WEATHER, avgRating, driverIncome, hireCost, loadSave,
-  makeOrder, newSave, officeCost, officeSlots, storeSave, timeInfo, type Order, type SaveData, type UpgradeId, type WeatherId,
+  BUSINESS, CARS, DRIVER_DAILY, DRIVER_NAMES, LICENSE_DAILY, PAX, UPGRADES, WEATHER, avgRating, driverIncome, hireCost, loadSave,
+  makeOrder, newSave, officeCost, officeSlots, storeSave, timeInfo, type BizId, type Order, type SaveData, type UpgradeId, type WeatherId,
 } from "./economy";
 import { Environment } from "./environment";
 import { CityLife, type CityEvent } from "./events";
+import { Incidents, type SurpriseType } from "./incidents";
 import { EDGES, NODES, RAIL_X, ROAD_HALF, X, Z, height, lightState, onCanalBridge, onRiverBridge, pointOn, RIVER, zoneOf } from "./map";
 import {
   connector, endNode, findRoute, headingDir, lanePoints, legTangent, nextManeuver, orientSpot, project, trimAt,
@@ -82,7 +83,12 @@ const CONTROL_KEY = "driver-control";
 
 export class Game {
   audio = new GameAudio();
-  chat = new Dialogue(() => this.audio.play("msg"));
+  chat = new Dialogue(
+    () => this.audio.play("msg"),
+    (kind) => {
+      if (kind === "radioOn") this.audio.tune(this.audio.station + 1);
+    },
+  );
   save: SaveData = loadSave() ?? newSave();
   hasSave = !!loadSave();
   ready = false;
@@ -109,6 +115,11 @@ export class Game {
   city!: City;
   life!: CityLife;
   private crowd!: Crowd;
+  incidents!: Incidents;
+  shopOpen = false;
+  private autoT = 0;
+  private turnWait = 0;
+  private jamSeen = new Set<number>();
 
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -138,7 +149,7 @@ export class Game {
   private accum = { income: 0, incomeMin: 0 };
   private camFocus = new THREE.Vector3(START.x, 0, START.z);
   private zoomIndex = 1;
-  private viewSize = 54;
+  private viewSize = 44;
   private passenger: Person | null = null;
   private seenEvents = new Set<number>();
   private lastWeather: WeatherId = "clear";
@@ -176,6 +187,7 @@ export class Game {
     this.traffic.setFleet(this.save.drivers.length);
     this.crowd = new Crowd(this.scene);
     this.life = new CityLife(this.scene, this.city, this.crowd);
+    this.incidents = new Incidents(this.scene, this.city, this.traffic);
     this.buildPlayerCar();
     this.buildMarker();
 
@@ -254,6 +266,7 @@ export class Game {
       this.chat.clear();
       this.removePassenger();
       this.traffic.clearFleet();
+      this.incidents.clear();
       this.weather = this.lastWeather = "clear";
       this.navStation = false;
       Object.assign(this.player, { x: START.x, z: START.z, h: START.h, vx: 0, vz: 0, speed: 0 });
@@ -273,6 +286,7 @@ export class Game {
   }
 
   toMenu() {
+    this.shopOpen = false;
     this.persist();
     this.audio.silence();
     this.mode = "menu";
@@ -292,7 +306,7 @@ export class Game {
     } catch {
       /* хранилище недоступно */
     }
-    if (this.mode === "play") this.toast(mode === "turns" ? "Автопилот: выбирайте только повороты (тариф −15%)" : "Ручное управление", "info");
+    if (this.mode === "play") this.toast(mode === "turns" ? "Автопилот: выбирайте только повороты" : "Ручное управление", "info");
     this.emit();
   }
 
@@ -333,7 +347,8 @@ export class Game {
     this.ride = { order: o, phase: "toPickup", score: 5, log: {}, elapsed: 0, timer: 0, clean: 0, goodTurns: 0 };
     this.orders = [];
     this.spawnPassenger(o);
-    this.chat.start(o);
+    this.chat.start(o, this.weather);
+    this.jamSeen.clear();
     this.resetRoute();
     this.phoneTab = "nav";
     this.toast(`Заказ принят: ${o.pickup.name}`, "good");
@@ -369,6 +384,38 @@ export class Game {
     this.emit();
   }
 
+  setShop(open: boolean) {
+    this.shopOpen = open;
+    this.keys.clear();
+    this.pedal = { gas: 0, brake: 0, steer: 0 };
+    this.emit();
+  }
+
+  toggleAutoAccept() {
+    this.save.autoAccept = !this.save.autoAccept;
+    this.autoT = 0;
+    if (this.save.autoAccept) {
+      this.online = true;
+      this.toast("⚡ Автоприём включён: заказы принимаются сами", "good");
+    }
+    this.persist();
+  }
+
+  buyBusiness(id: BizId) {
+    const b = BUSINESS.find((q) => q.id === id)!;
+    const lvl = this.save.business[id];
+    if (lvl >= b.cost.length || !this.pay(b.cost[lvl])) return;
+    // копия: у старых сохранений объект мог быть общим
+    this.save.business = { ...this.save.business, [id]: lvl + 1 };
+    this.audio.play("cash");
+    this.toast(`${b.icon} ${b.name}: уровень ${lvl + 1}`, "good");
+    this.persist();
+  }
+
+  get passiveIncome() {
+    return BUSINESS.reduce((a, b) => a + b.income[this.save.business[b.id]], 0);
+  }
+
   toggleStationNav() {
     this.navStation = !this.navStation;
     this.resetRoute();
@@ -394,7 +441,8 @@ export class Game {
 
   serviceCost(kind: "fuel" | "repair") {
     const need = 100 - (kind === "fuel" ? this.save.fuel : this.save.health);
-    return Math.ceil(need * (kind === "fuel" ? 7 : 12) * (this.atStation ? 1 : 2));
+    const own = kind === "fuel" ? 1 - this.save.business.station * 0.2 : 1;
+    return Math.ceil(need * (kind === "fuel" ? 7 : 12) * (this.atStation ? 1 : 2) * own);
   }
 
   service(kind: "fuel" | "repair") {
@@ -496,19 +544,22 @@ export class Game {
     this.audio.play("horn");
     for (const p of this.crowd.people) if (Math.hypot(p.x - this.player.x, p.z - this.player.z) < 9) p.scare = 1.5;
     if (this.ride?.phase === "riding") this.chat.react("honk");
+    else if (this.ride?.phase === "toPickup" && Math.hypot(this.player.x - this.ride.order.pickup.x, this.player.z - this.ride.order.pickup.z) < 30) this.chat.honkWaiting();
   }
 
   cycleZoom(dir = 1) {
     this.zoomIndex = (this.zoomIndex + dir + 3) % 3;
-    this.viewSize = [40, 54, 76][this.zoomIndex];
+    this.viewSize = [32, 44, 64][this.zoomIndex];
     this.resize();
   }
 
   private onKey = (e: KeyboardEvent) => {
     if (this.mode === "menu" || (e.target as HTMLElement)?.tagName === "INPUT") return;
     if (e.code.startsWith("Arrow") || e.code === "Space" || e.code === "Tab") e.preventDefault();
-    if (e.code === "Escape") return this.togglePause();
+    if (e.code === "Escape") return this.shopOpen ? this.setShop(false) : this.togglePause();
     if (this.mode !== "play") return;
+    if (e.code === "KeyB" && !e.repeat) return this.setShop(!this.shopOpen);
+    if (this.shopOpen) return;
     if (!e.repeat) {
       if (e.code === "KeyH") this.horn();
       else if (e.code === "KeyC") this.cycleZoom();
@@ -638,17 +689,14 @@ export class Game {
     const stars = Math.max(1, Math.min(5, Math.round(r.score + (mood >= 80 ? 0.3 : mood <= 20 ? -0.35 : 0))));
     const w = WEATHER[this.weather];
     const bonus = w.tip * (1 + (w.tip > 1 ? this.save.upgrades.climate * 0.15 : 0) + (this.audio.playing ? this.save.upgrades.audio * 0.08 : 0));
-    const chance = stars <= 2 ? 0 : p.tip * ((stars - 2) / 3) * bonus * (0.5 + mood / 100);
+    const chance = stars <= 2 ? 0 : p.tip * ((stars - 2) / 3) * bonus * (0.5 + mood / 100) * (1 + this.save.business.wash * 0.08);
     let tip = 0;
     if (Math.random() < chance)
       tip = Math.round((o.fare * (0.07 + Math.random() * 0.2 + r.goodTurns * 0.008) * (stars / 5) * bonus * (0.6 + mood / 140)) / 10) * 10;
     let fare = o.fare;
     const log = Object.values(r.log).filter((l) => l.total > 0);
-    if (this.control === "turns") {
-      fare = Math.round((fare * 0.85) / 10) * 10;
-      log.push({ text: "Комиссия автопилота 15%", total: 0, count: 1 });
-    }
-    if (stars === 1) {
+    // единственный денежный штраф в игре — за поездку на 1–2★
+    if (stars <= 2) {
       fare = Math.round(fare * 0.7);
       log.push({ text: "Удержано 30% тарифа", total: 0, count: 1 });
     }
@@ -661,6 +709,7 @@ export class Game {
     this.result = { name: o.name, stars, fare, tip, log, comment };
     this.ride = null;
     this.orderT = 6;
+    this.autoT = 0;
     this.phoneTab = "orders";
     this.audio.play("cash");
     this.toast(`+${fare + tip} ₽ · ${"★".repeat(stars)}`, "good");
@@ -758,7 +807,7 @@ export class Game {
     let vl = pl.vx * fz - pl.vz * fx;
     const prevVf = vf;
 
-    const grip = 1 - (1 - WEATHER[this.weather].grip) * 0.8;
+    const grip = (1 - (1 - WEATHER[this.weather].grip) * 0.8) * this.incidents.grip(pl.x, pl.z);
     const power = this.save.fuel > 0 ? 1 : 0;
     const pr = project(pl);
     const kind = EDGES[pr.edge].kind;
@@ -832,7 +881,8 @@ export class Game {
   private impact(speed: number, what: "car" | "wall") {
     if (speed < 2 || this.cooldown[what]) return;
     this.cooldown[what] = what === "car" ? 2.5 : 3.5;
-    this.save.health = Math.max(0, this.save.health - (speed - 1.5) * (what === "car" ? 1.3 : 0.6));
+    const wear = (speed - 1.5) * (what === "car" ? 0.4 : 0.18) * [1, 0.75, 0.55, 0.35][this.save.business.service];
+    this.save.health = Math.max(0, this.save.health - wear);
     this.audio.play("crash");
     if (what === "car") {
       this.penalize("car", "Столкновение", speed > 10 ? 0.8 : 0.4);
@@ -903,8 +953,6 @@ export class Game {
           this.audio.play("crash");
           this.penalize("ped", "Задели пешехода", 1);
           this.chat.react("ped");
-          this.save.money -= 500;
-          this.toast("Штраф за пешехода: −500 ₽", "bad");
           pl.vx *= 0.2;
           pl.vz *= 0.2;
         }
@@ -923,11 +971,6 @@ export class Game {
         this.timers.speed = 0;
         this.penalize("speed", "Превышение скорости", 0.1 * Math.min(1.5, speedCare), 0.5);
         this.chat.react("speed");
-        if (v > 23 && !this.cooldown.camera) {
-          this.cooldown.camera = 25;
-          this.save.money -= 200;
-          this.toast("Камера: превышение, −200 ₽", "bad");
-        }
       }
     } else this.timers.speed = Math.max(0, this.timers.speed - dt);
 
@@ -978,8 +1021,6 @@ export class Game {
         const l = lightState(this.time, n.id, alongX);
         if (l.s === "r" && l.since > 0.6 && !this.cooldown.red) {
           this.cooldown.red = 4;
-          this.save.money -= 200;
-          this.toast("Красный свет: штраф −200 ₽", "bad");
           this.penalize("red", "Проезд на красный", 0.4);
           this.chat.react("red");
         }
@@ -1061,6 +1102,8 @@ export class Game {
     const stopAt = (d: number, dec = 6) => (want = Math.min(want, d <= 0.3 ? 0 : Math.sqrt(2 * dec * d)));
     if (a.path.d < a.connectorLen) want = Math.min(want, 8);
 
+    want = Math.min(want, this.incidents.limit(pl.x, pl.z, pl.h));
+
     // цель на текущем участке
     let arriving = false;
     if (t && t.edge === a.leg.edge) {
@@ -1087,6 +1130,15 @@ export class Game {
       }
     }
 
+    // с автоприёмом не стоим вечно на Т-образном перекрёстке: через 4 с сворачиваем по маршруту
+    this.turnWait = a.waiting && this.save.autoAccept ? this.turnWait + dt : 0;
+    if (this.turnWait > 4) {
+      const next = this.route?.legs[1]?.edge;
+      const kinds = Object.keys(a.options) as TurnKind[];
+      a.chosen = kinds.find((k) => a.options[k]!.edge === next) ?? kinds[0] ?? null;
+      this.turnWait = 0;
+    }
+
     // препятствия впереди
     a.ghost = Math.max(0, a.ghost - dt);
     const fx = Math.sin(pl.h);
@@ -1106,6 +1158,8 @@ export class Game {
       for (const c of this.traffic.cars) check(c, 15);
       for (const p of this.peopleOnRoad()) check(p, 12);
     }
+    // коров и собак объезжать нечем — ждём всегда
+    for (const x of this.incidents.blockers()) check(x, 13);
     const cross = this.traffic.crossingAhead(pl.x, pl.z, pl.h);
     if (cross < 22) stopAt(cross);
     a.blocked = blocked && Math.abs(pl.speed) < 0.5 ? a.blocked + dt : 0;
@@ -1182,16 +1236,18 @@ export class Game {
       this.toast(`${w.icon} ${w.label}. Тариф ×${w.price}`, "info");
       if (this.ride?.phase === "riding" && this.weather !== "cloudy") this.chat.react(this.weather);
     }
-    const income = s.drivers.reduce((a, d) => a + driverIncome(d) * timeInfo(this.hour).mult * WEATHER[this.weather].price, 0);
+    const fleet = s.drivers.reduce((a, d) => a + driverIncome(d) * timeInfo(this.hour).mult * WEATHER[this.weather].price, 0);
+    const income = fleet + this.passiveIncome;
     this.accum.income += (income * gameMin) / 60;
     this.accum.incomeMin += gameMin;
     if (this.accum.incomeMin >= 60) {
       const got = Math.round(this.accum.income);
       if (got > 0) {
         const total = s.drivers.reduce((a, d) => a + driverIncome(d), 0);
-        s.drivers.forEach((d) => (d.earned += Math.round((got * driverIncome(d)) / total)));
+        const share = fleet / (fleet + this.passiveIncome || 1);
+        s.drivers.forEach((d) => (d.earned += Math.round((got * share * driverIncome(d)) / total)));
         s.money += got;
-        this.toast(`Автопарк заработал +${got} ₽`, "good");
+        this.toast(`Бизнес заработал +${got} ₽`, "good");
       }
       this.accum.income = 0;
       this.accum.incomeMin = 0;
@@ -1229,10 +1285,12 @@ export class Game {
     if (before !== this.orders.length) this.emit();
     if (!this.online || this.ride) return;
     this.orderT -= dt;
-    if (this.orderT <= 0 && this.orders.length < 3) {
+    const dispatch = this.save.business.dispatch;
+    if (this.orderT <= 0 && this.orders.length < (dispatch >= 2 ? 4 : 3)) {
       this.orders.push(
         makeOrder({
           from: this.player, heading: this.player.h, hour: this.hour, weather: this.weather, car: this.carDef, rating: this.rating, now: this.time,
+          bonus: (1 + this.save.business.ads * 0.04) * (dispatch >= 3 ? 1.05 : 1),
           demand: (p) => {
             const ev = this.life.nearest(p.x, p.z, 55);
             return ev ? { title: `Спрос: ${ev.title.toLowerCase()}`, mult: 1.15 } : null;
@@ -1240,9 +1298,84 @@ export class Game {
         }),
       );
       this.audio.play("order");
-      this.orderT = (this.rating >= 4 ? 5 : 10) + Math.random() * 6;
+      this.orderT = ((this.rating >= 4 ? 5 : 10) + Math.random() * 6) * [1, 0.8, 0.65, 0.5][dispatch];
       this.emit();
     }
+  }
+
+  private updateAuto(dt: number) {
+    if (!this.save.autoAccept || !this.online || this.ride || this.navStation) return;
+    this.autoT += dt;
+    if (this.result) {
+      // экран итогов закрывается сам
+      if (this.autoT > 5) {
+        this.closeResult();
+        this.autoT = 0;
+      }
+      return;
+    }
+    if (this.autoT < 1.5 || !this.orders.length) return;
+    if (this.save.fuel < 8) {
+      this.autoT = -20;
+      this.toast("⛽ Мало топлива — автоприём ждёт заправки", "bad");
+      return;
+    }
+    // самый выгодный заказ с учётом подачи
+    const value = (o: Order) => o.fare / (o.distance + Math.hypot(o.pickup.x - this.player.x, o.pickup.z - this.player.z) + 60);
+    const best = this.orders.reduce((a, b) => (value(b) > value(a) ? b : a));
+    this.autoT = 0;
+    this.acceptOrder(best.id);
+  }
+
+  private updateIncidents(dt: number) {
+    const pl = this.player;
+    const avoid = [STATION.edge];
+    if (this.ride) avoid.push(this.ride.order.pickup.edge, this.ride.order.dropoff.edge);
+    this.incidents.update(dt, this.time, pl, avoid, {
+      incident: (i) => {
+        this.toast(`${i.icon} ${i.title} · ${i.where}`, "info");
+        this.routeT = 0;
+      },
+      surprise: (s) => this.onSurprise(s),
+      cash: () => {
+        const sum = 100 + Math.floor(Math.random() * 6) * 100;
+        this.save.money += sum;
+        this.audio.play("cash");
+        this.toast(`💰 Находка на дороге: +${sum} ₽`, "good");
+      },
+      hit: (kind) => {
+        // без денежных штрафов: страдают только оценка и настроение
+        pl.speed *= 0.3;
+        pl.vx *= 0.3;
+        pl.vz *= 0.3;
+        this.audio.play("crash");
+        if (kind === "cow") this.penalize("animal", "Задели корову", 0.5, 1);
+        else if (kind === "dog") this.penalize("animal", "Напугали собаку", 0.3, 0.6);
+        this.chat.react("bump");
+      },
+    });
+
+    const jam = this.incidents.affecting(pl.x, pl.z, pl.h);
+    if (jam && !this.jamSeen.has(jam.id)) {
+      this.jamSeen.add(jam.id);
+      // задержка не по вине водителя — клиент даёт больше времени
+      if (this.ride?.phase === "riding") this.ride.order.eta += 20;
+      this.chat.react(jam.type === "crash" ? "crash_seen" : jam.type);
+    }
+  }
+
+  private onSurprise(s: SurpriseType) {
+    const text: Record<SurpriseType, string> = {
+      dog: "🐕 Собака выбежала на дорогу!",
+      ball: "⚽ Мяч на дороге!",
+      cash: "💰 Впереди на дороге что-то блестит…",
+      ambulance: "🚑 Скорая по встречной!",
+      chase: "🚓 Полицейская погоня!",
+      ufo: "🛸 Над машиной что-то зависло…",
+    };
+    this.toast(text[s], "info");
+    if (s === "ambulance" || s === "chase") this.audio.play("train");
+    this.chat.react(s);
   }
 
   private updateRoute(dt: number) {
@@ -1305,10 +1438,11 @@ export class Game {
 
   private loop = (now: number) => {
     this.raf = requestAnimationFrame(this.loop);
-    const dt = Math.min(0.05, (now - this.last) / 1000 || 0.016);
+    const dt = Math.max(0, Math.min(0.05, (now - this.last) / 1000 || 0.016));
     this.last = now;
-    const playing = this.mode === "play";
-    const sim = this.mode === "paused" ? 0 : dt;
+    // пока открыт магазин, город стоит
+    const playing = this.mode === "play" && !this.shopOpen;
+    const sim = this.mode === "paused" || this.shopOpen ? 0 : dt;
     this.time += sim;
 
     if (playing) {
@@ -1322,9 +1456,11 @@ export class Game {
       this.updateRide(dt);
       this.updateWorld(dt);
       this.updateOrders(dt);
+      this.updateAuto(dt);
+      this.updateIncidents(dt);
       this.updateRoute(dt);
       this.observe();
-      this.chat.update(dt, { riding: this.ride?.phase === "riding", speed: Math.abs(this.player.speed), radioOn: this.audio.playing, radioChanges: this.audio.changes });
+      this.chat.update(dt, { speed: Math.abs(this.player.speed), radioOn: this.audio.playing, radioChanges: this.audio.changes });
       const was = this.atStation;
       this.atStation = Math.abs(this.player.speed) < 1 && Math.hypot(this.player.x - STATION.x, this.player.z - (STATION.z - 6)) < 16;
       if (this.atStation && !was && (this.save.fuel < 90 || this.save.health < 90)) this.toast("Вы на АЗС — откройте «Гараж»", "info");
@@ -1335,6 +1471,7 @@ export class Game {
         storeSave(this.save);
       }
     } else {
+      if (this.shopOpen) this.audio.update(0, 0, 0);
       this.car.group.position.set(this.player.x, height(this.player.x, this.player.z), this.player.z);
       this.car.group.rotation.y = this.player.h;
     }
@@ -1360,10 +1497,11 @@ export class Game {
       const horn = () => {
         if (this.mode === "play" && Math.abs(this.player.x - RAIL_X) < 70) this.audio.play("train");
       };
-      this.traffic.update(sim, this.time, this.player, this.peopleOnRoad(), this.env.night, horn);
+      this.traffic.update(sim, this.time, this.player, [...this.peopleOnRoad(), ...this.incidents.blockers()], this.env.night, horn);
       this.life.update(sim, this.time, this.camFocus, this.player, this.weather === "clear" || this.weather === "cloudy", (e: CityEvent) => {
-        if (playing && (e.type === "fire" || e.type === "festival" || e.type === "accident" || e.type === "concert")) this.toast(`${e.icon} ${e.title} · ${e.where}`, "info");
+        if (playing && (e.type === "fire" || e.type === "festival" || e.type === "accident" || e.type === "concert" || e.type === "parade" || e.type === "flashmob")) this.toast(`${e.icon} ${e.title} · ${e.where}`, "info");
       });
+      this.city.animate(this.time, sim);
       this.crowd.update(sim, this.time, this.camFocus, this.weather === "rain" || this.weather === "storm", this.player);
     }
 
@@ -1389,7 +1527,8 @@ export class Game {
     uniforms.uCar.value.set(((p.x + 1) / 2) * size.x, ((p.y + 1) / 2) * size.y, (p.z + 1) / 2, radius);
     uniforms.uCarY.value = height(pl.x, pl.z);
 
-    this.renderer.render(this.scene, this.camera);
+    // под открытым магазином город не перерисовываем — ресурсы нужны карточкам
+    if (!this.shopOpen) this.renderer.render(this.scene, this.camera);
     if ((this.emitT += dt) > 0.1) {
       this.emitT = 0;
       this.emit();

@@ -26,14 +26,41 @@ export const CARS: CarDef[] = [
 ];
 
 export type UpgradeId = "engine" | "brakes" | "suspension" | "tank" | "climate" | "audio";
-export const UPGRADES: { id: UpgradeId; name: string; icon: string; desc: string; cost: number[] }[] = [
-  { id: "engine", name: "Двигатель", icon: "⚙️", desc: "+10% разгон за уровень", cost: [2500, 6000, 14000] },
-  { id: "brakes", name: "Тормоза", icon: "🛑", desc: "+12% торможение", cost: [1500, 4000, 9000] },
-  { id: "suspension", name: "Подвеска", icon: "🛞", desc: "Мягче: меньше штрафов за манёвры", cost: [2000, 5000, 11000] },
-  { id: "tank", name: "Бак и мотор-эко", icon: "⛽", desc: "−18% расход топлива", cost: [1800, 4500, 8000] },
-  { id: "climate", name: "Климат-контроль", icon: "❄️", desc: "Больше чаевых в непогоду", cost: [1500, 3500, 7000] },
-  { id: "audio", name: "Аудиосистема", icon: "🔊", desc: "Больше чаевых с радио", cost: [1200, 3000, 6000] },
+export interface ShopItem<Id> {
+  id: Id;
+  name: string;
+  icon: string;
+  desc: string;
+  cost: number[];
+  /** что даёт каждый из трёх уровней */
+  levels: [string, string, string];
+}
+export const UPGRADES: ShopItem<UpgradeId>[] = [
+  { id: "engine", name: "Двигатель", icon: "⚙️", desc: "Бодрее стартует и разгоняется.", cost: [2500, 6000, 14000], levels: ["+10% разгон", "+20% разгон", "+30% разгон"] },
+  { id: "brakes", name: "Тормоза", icon: "🛑", desc: "Короче тормозной путь.", cost: [1500, 4000, 9000], levels: ["+12% торможение", "+24% торможение", "+36% торможение"] },
+  { id: "suspension", name: "Подвеска", icon: "🛞", desc: "Пассажир меньше чувствует манёвры.", cost: [2000, 5000, 11000], levels: ["мягкость +12%", "мягкость +24%", "мягкость +36%"] },
+  { id: "tank", name: "Эко-мотор", icon: "⛽", desc: "Топлива уходит меньше.", cost: [1800, 4500, 8000], levels: ["−18% расход", "−36% расход", "−54% расход"] },
+  { id: "climate", name: "Климат-контроль", icon: "❄️", desc: "Уют в салоне в непогоду.", cost: [1500, 3500, 7000], levels: ["+15% чаевые в непогоду", "+30% чаевые в непогоду", "+45% чаевые в непогоду"] },
+  { id: "audio", name: "Аудиосистема", icon: "🔊", desc: "Хороший звук поднимает чаевые.", cost: [1200, 3000, 6000], levels: ["+8% чаевые с радио", "+16% чаевые с радио", "+24% чаевые с радио"] },
 ];
+
+export type BizId = "dispatch" | "wash" | "service" | "station" | "ads";
+export const BUSINESS: (ShopItem<BizId> & { income: number[] })[] = [
+  { id: "dispatch", name: "Диспетчерская", icon: "📡", desc: "Ловит больше заказов по городу.", cost: [3000, 9000, 20000], income: [0, 0, 0, 0],
+    levels: ["заказы на 20% чаще", "+35% чаще, 4 заказа в списке", "+50% чаще, тариф +5%"] },
+  { id: "wash", name: "Автомойка", icon: "🧽", desc: "Чистая машина нравится клиентам, мойка приносит доход.", cost: [4000, 10000, 22000], income: [0, 40, 90, 170],
+    levels: ["40 ₽/ч, чаевые чаще на 8%", "90 ₽/ч, чаевые чаще на 16%", "170 ₽/ч, чаевые чаще на 24%"] },
+  { id: "service", name: "Свой автосервис", icon: "🔧", desc: "Машина изнашивается медленнее, ремонт чужих машин даёт доход.", cost: [6000, 15000, 30000], income: [0, 60, 130, 240],
+    levels: ["износ −25%, 60 ₽/ч", "износ −45%, 130 ₽/ч", "износ −65%, 240 ₽/ч"] },
+  { id: "station", name: "Своя АЗС", icon: "🏪", desc: "Топливо по себестоимости и выручка с колонок.", cost: [8000, 20000, 42000], income: [0, 80, 180, 320],
+    levels: ["топливо −20%, 80 ₽/ч", "топливо −40%, 180 ₽/ч", "топливо −60%, 320 ₽/ч"] },
+  { id: "ads", name: "Рекламный щит", icon: "📢", desc: "Узнаваемый бренд берёт дороже.", cost: [2500, 7000, 16000], income: [0, 0, 0, 0],
+    levels: ["тариф +4%", "тариф +8%", "тариф +12%"] },
+];
+export const OFFICE_ITEM: ShopItem<"office"> = {
+  id: "office", name: "Офис таксопарка", icon: "🏢", desc: "Места для наёмных водителей — они зарабатывают сами.", cost: [0, 8000, 25000],
+  levels: ["2 водителя", "5 водителей", "8 водителей"],
+};
 
 export interface Driver {
   name: string;
@@ -97,6 +124,8 @@ export function makeOrder(opts: {
   car: CarDef;
   rating: number;
   now: number;
+  /** надбавка от своего бизнеса */
+  bonus?: number;
   demand?: (p: V2) => { title: string; mult: number } | null;
 }): Order {
   let pickup = randomSpot();
@@ -121,7 +150,7 @@ export function makeOrder(opts: {
   const base = 120 + distance * 1.2;
   const rm = opts.rating >= 4.7 ? 1.12 : opts.rating < 3.5 ? 0.85 : 1;
   const ev = opts.demand?.(pickup) ?? null;
-  const fare = Math.round((base * t.mult * w.price * p.fare * opts.car.mult * rm * (ev?.mult ?? 1)) / 10) * 10;
+  const fare = Math.round((base * t.mult * w.price * p.fare * opts.car.mult * rm * (ev?.mult ?? 1) * (opts.bonus ?? 1)) / 10) * 10;
   const x = (v: number) => "×" + v.toFixed(2);
   const breakdown = [
     { label: `Подача + ${Math.round(distance)} м`, value: Math.round(base) + " ₽" },
@@ -132,6 +161,7 @@ export function makeOrder(opts: {
   if (p.fare !== 1) breakdown.push({ label: p.label, value: x(p.fare) });
   if (rm !== 1) breakdown.push({ label: "Ваш рейтинг", value: x(rm) });
   if (ev) breakdown.push({ label: ev.title, value: x(ev.mult) });
+  if (opts.bonus && opts.bonus !== 1) breakdown.push({ label: "Бренд", value: x(opts.bonus) });
 
   return {
     id: nextId++,
@@ -161,6 +191,8 @@ export interface SaveData {
   tips: number;
   fuel: number;
   health: number;
+  business: Record<BizId, number>;
+  autoAccept: boolean;
 }
 
 export const newSave = (): SaveData => ({
@@ -177,6 +209,8 @@ export const newSave = (): SaveData => ({
   tips: 0,
   fuel: 100,
   health: 100,
+  business: { dispatch: 0, wash: 0, service: 0, station: 0, ads: 0 },
+  autoAccept: false,
 });
 
 const KEY = "taxi-tycoon-save-v1";

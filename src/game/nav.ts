@@ -64,6 +64,10 @@ export interface Target {
   s: number;
 }
 
+/** Штрафы навигатора за пробки и аварии: ключ — направленный участок */
+export const roadCost = new Map<number, number>();
+export const legKey = (edge: number, dir: Dir) => edge * 2 + (dir > 0 ? 0 : 1);
+
 /**
  * Дейкстра по направленным участкам. strict — без разворотов (кроме тупиков),
  * arrive — обязательное направление прибытия.
@@ -123,7 +127,7 @@ export function findRoute(from: V2, heading: number, to: Target, strict = false,
         }
       }
       const v = id(lv);
-      const nd = dist[u] + pen + e.len * weight(e);
+      const nd = dist[u] + pen + e.len * weight(e) + (roadCost.get(v) ?? 0);
       if (nd < dist[v]) {
         dist[v] = nd;
         prev[v] = u;

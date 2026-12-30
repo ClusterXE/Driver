@@ -261,3 +261,39 @@ export function pointOn(e: Edge, s: number): { x: number; z: number; dx: number;
   const t = Math.max(0, Math.min(1, (s - e.lens[k - 1]) / seg));
   return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, dx: (b.x - a.x) / seg, dz: (b.z - a.z) / seg };
 }
+
+// ---------- проезжая часть: пешеходам здесь не место ----------
+function nearestStreet(x: number, z: number) {
+  let best = { d: Infinity, x: 0, z: 0, dx: 1, dz: 0 };
+  for (const e of EDGES) {
+    if (e.kind !== "street") continue;
+    const a = e.pts[0];
+    const b = e.pts[e.pts.length - 1];
+    const px = Math.max(Math.min(a.x, b.x), Math.min(Math.max(a.x, b.x), x));
+    const pz = Math.max(Math.min(a.z, b.z), Math.min(Math.max(a.z, b.z), z));
+    const d = Math.hypot(x - px, z - pz);
+    if (d < best.d) best = { d, x: px, z: pz, dx: (b.x - a.x) / e.len, dz: (b.z - a.z) / e.len };
+  }
+  return best;
+}
+
+export const onRoadway = (x: number, z: number, margin = ROAD_HALF + 0.6) => nearestStreet(x, z).d < margin;
+
+/** Выталкивает точку с проезжей части на ближайший тротуар */
+export function pushOffRoad(p: V2, margin = ROAD_HALF + 1) {
+  // два прохода — для точек на перекрёстках
+  for (let k = 0; k < 3; k++) {
+    const s = nearestStreet(p.x, p.z);
+    if (s.d >= margin - 0.01) break;
+    let nx = p.x - s.x;
+    let nz = p.z - s.z;
+    if (s.d < 0.05) {
+      nx = -s.dz;
+      nz = s.dx;
+    }
+    const l = Math.hypot(nx, nz) || 1;
+    p.x = s.x + (nx / l) * margin;
+    p.z = s.z + (nz / l) * margin;
+  }
+  return p;
+}

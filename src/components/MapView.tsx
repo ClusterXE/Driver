@@ -105,11 +105,11 @@ export default function MapView({ game, overview }: { game: Game; overview: bool
 
       const want = overview ? Math.PI / 4 : -Math.PI / 2 - Math.atan2(Math.cos(pl.h), Math.sin(pl.h));
       angle = angle === null ? want : angle + Math.atan2(Math.sin(want - angle), Math.cos(want - angle)) * 0.12;
-      const scale = overview ? Math.min(w / 600, h / 560) : (dpr * 2.1) / (1 + Math.abs(pl.speed) / 45);
+      const scale = overview ? Math.min(w / 600, h / 560) : (dpr * 1.85) / (1 + Math.abs(pl.speed) / 45);
       const cx = overview ? (BOUNDS.x0 + BOUNDS.x1) / 2 : pl.x;
       const cz = overview ? (BOUNDS.z0 + BOUNDS.z1) / 2 : pl.z;
       const ox = w / 2;
-      const oy = overview ? h / 2 : h * 0.64;
+      const oy = overview ? h / 2 : h * 0.66;
       const cos = Math.cos(angle);
       const sin = Math.sin(angle);
       const toScreen = (x: number, z: number) => ({ x: ox + ((x - cx) * cos - (z - cz) * sin) * scale, y: oy + ((x - cx) * sin + (z - cz) * cos) * scale });
@@ -147,6 +147,17 @@ export default function MapView({ game, overview }: { game: Game; overview: bool
         g.lineDashOffset = -(now / 45) * px;
         g.stroke();
         g.setLineDash([]);
+      }
+      // пробки и аварии
+      for (const i of game.incidents.list) {
+        const half = i.half;
+        g.lineCap = "round";
+        g.strokeStyle = i.type === "jam" || i.type === "crash" ? "rgba(244,63,94,.85)" : "rgba(251,146,60,.85)";
+        g.lineWidth = 5;
+        g.beginPath();
+        g.moveTo(i.x - i.ux * half, i.z - i.uz * half);
+        g.lineTo(i.x + i.ux * half, i.z + i.uz * half);
+        g.stroke();
       }
       // переезды
       for (const b of game.city.barriers) {
@@ -220,6 +231,7 @@ export default function MapView({ game, overview }: { game: Game; overview: bool
         g.fillText(label, p.x, p.y + u * 0.5);
       };
       for (const e of game.life.events) chip(e.x, e.z, e.icon, night ? "#232936" : "#475569");
+      for (const i of game.incidents.list) chip(i.x, i.z, i.icon, "#be123c");
       chip(STATION.x, STATION.z - 8, "⛽", "#f59e0b");
       if (game.ride) {
         const o = game.ride.order;

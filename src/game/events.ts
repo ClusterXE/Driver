@@ -4,7 +4,8 @@ import { buildCar, cityMaterial, model } from "./assets";
 import type { City, Anchor } from "./city";
 import type { Obstacle } from "./collision";
 import { CLOTHES, Crowd, person, type Person } from "./crowd";
-import { EDGES, RAIL_X, RIVER, X, YARDS, cellRect, height, isWater, pointOn, type V2 } from "./map";
+import { EDGES, RAIL_X, RIVER, X, YARDS, cellRect, height, isWater, onRoadway, pointOn, pushOffRoad, type V2 } from "./map";
+import { PITCH } from "./landmarks";
 
 export interface CityEvent {
   id: number;
@@ -23,7 +24,7 @@ export interface CityEvent {
 
 export type EventType =
   | "festival" | "market" | "concert" | "fire" | "accident" | "roadworks" | "wedding" | "rally"
-  | "marathon" | "filming" | "icecream" | "camp" | "yoga" | "carmeet";
+  | "marathon" | "filming" | "icecream" | "camp" | "yoga" | "carmeet" | "parade" | "dogshow" | "flashmob" | "fishing";
 
 const INFO: Record<EventType, { title: string; icon: string; at: Anchor["kind"][] }> = {
   festival: { title: "Фестиваль еды", icon: "🎪", at: ["plaza", "park", "promenade"] },
@@ -40,6 +41,10 @@ const INFO: Record<EventType, { title: string; icon: string; at: Anchor["kind"][
   camp: { title: "Туристы у костра", icon: "🏕️", at: ["forest", "park"] },
   yoga: { title: "Йога на траве", icon: "🧘", at: ["park", "forest"] },
   carmeet: { title: "Автовстреча", icon: "🏎️", at: ["lot"] },
+  parade: { title: "Карнавальное шествие", icon: "🎉", at: ["plaza", "park"] },
+  dogshow: { title: "Выставка собак", icon: "🐕", at: ["park", "forest"] },
+  flashmob: { title: "Флешмоб", icon: "💃", at: ["plaza", "lot", "park"] },
+  fishing: { title: "Соревнования рыбаков", icon: "🎣", at: ["promenade"] },
 };
 
 const lamCache = new Map<number, THREE.MeshLambertMaterial>();
@@ -88,7 +93,7 @@ export class CityLife {
     this.crowd = crowd;
     scene.add(this.group);
     this.populate();
-    for (let k = 0; k < 9; k++) this.spawn(null);
+    for (let k = 0; k < 12; k++) this.spawn(null);
   }
 
   private populate() {
@@ -127,8 +132,11 @@ export class CityLife {
           const l = Math.hypot(q.x - r.x, q.z - r.z) || 1;
           return { x: p.x - ((q.z - r.z) / l) * o, z: p.z + ((q.x - r.x) / l) * o };
         });
-        const i = Math.floor(rnd(0, path.length - 1));
-        add(person(path[i].x, path[i].z, { pose: "walk", path, seg: i + 1, speed: rnd(0.8, 1.4), dog: k === 0, color: pick(CLOTHES) }));
+        // аллеи начинаются на перекрёстках — туда гуляющих не пускаем
+        const safe = path.filter((p) => !onRoadway(p.x, p.z, 6.5));
+        if (safe.length < 2) continue;
+        const i = Math.floor(rnd(0, safe.length - 1));
+        add(person(safe[i].x, safe[i].z, { pose: "walk", path: safe, seg: i + 1, speed: rnd(0.8, 1.4), dog: k === 0, color: pick(CLOTHES) }));
       }
     }
     for (const z of [RIVER.z0 - 8.5, RIVER.z1 + 7])
@@ -141,6 +149,7 @@ export class CityLife {
           if (Math.abs(left - bx) < 9) left = bx + 9;
           if (Math.abs(right - bx) < 9) right = bx - 9;
         }
+        if (z > RIVER.z1 && right > 84 && left < 100) continue; // не по воде канала
         if (right - left < 4) continue;
         add(person(rnd(left, right), z + rnd(-1, 1), { pose: "walk", path: [{ x: left, z }, { x: right, z }], speed: rnd(0.7, 1.3) }));
       }
@@ -161,13 +170,20 @@ export class CityLife {
     for (let k = 0; k < 14; k++) add(person(-32 + Math.cos(k) * rnd(7, 16), 28 + Math.sin(k * 2.3) * rnd(7, 16), { pose: k % 2 ? "stand" : "sit" }));
 
     // велосипедисты
+    // маршруты не пересекают проезжую часть
     const routes: V2[][] = [
-      [{ x: -222, z: RIVER.z0 - 6 }, { x: -101, z: RIVER.z0 - 6 }],
-      [{ x: -82, z: RIVER.z1 + 9 }, { x: 80, z: RIVER.z1 + 9 }],
-      [{ x: 102, z: RIVER.z0 - 6 }, { x: 180, z: RIVER.z0 - 6 }],
-      [{ x: 6.6, z: 62 }, { x: 6.6, z: 76 }, { x: 24, z: 104 }, { x: 24, z: 134 }, { x: 6.6, z: 160 }],
-      [{ x: -129, z: 8 }, { x: -129, z: 112 }],
+      [{ x: -167, z: RIVER.z0 - 6 }, { x: -129, z: RIVER.z0 - 6 }],
+      [{ x: 9, z: RIVER.z1 + 9 }, { x: 80, z: RIVER.z1 + 9 }],
+      [{ x: 137, z: RIVER.z0 - 6 }, { x: 179, z: RIVER.z0 - 6 }],
+      [{ x: 6.6, z: 65 }, { x: 6.6, z: 76 }, { x: 24, z: 104 }, { x: 24, z: 134 }, { x: 6.6, z: 160 }],
+      [{ x: -129, z: 65 }, { x: -129, z: 111 }],
     ];
+    // футболисты на стадионе
+    for (let k = 0; k < 10; k++) {
+      const x = PITCH.x + rnd(-10, 10);
+      const z = PITCH.z + rnd(-6, 6);
+      add(person(x, z, { pose: "run", color: k % 2 ? 0xef4444 : 0x3b82f6, loop: true, path: [{ x, z }, { x: PITCH.x + rnd(-10, 10), z: PITCH.z + rnd(-6, 6) }, { x: PITCH.x + rnd(-10, 10), z: PITCH.z + rnd(-6, 6) }] }));
+    }
     routes.forEach((pts, i) => {
       for (let k = 0; k < 2; k++) {
         const g = new THREE.Group();
@@ -254,6 +270,11 @@ export class CityLife {
     };
     ev.group.position.set(spot.x, height(spot.x, spot.z) + 0.12, spot.z);
     this.build(ev, spot.dx, spot.dz);
+    // никто из участников не стоит и не ходит по проезжей части
+    for (const p of ev.people) {
+      pushOffRoad(p);
+      p.path?.forEach((q) => pushOffRoad(q));
+    }
     this.group.add(ev.group);
     this.crowd.add(...ev.people);
     this.events.push(ev);
@@ -476,6 +497,41 @@ export class CityLife {
         ev.update = (t) => fire.scale.set(0.35 + Math.sin(t * 11) * 0.1, 1 + Math.sin(t * 7) * 0.35, 0.35);
         break;
       }
+      case "parade": {
+        const floats: THREE.Group[] = [];
+        [0xec4899, 0x22c55e, 0x8b5cf6].forEach((c, i) => {
+          const f = new THREE.Group();
+          box(f, c, 0, 0.7, 0, 3, 0.9, 2);
+          mesh(f, unitBall, lam(pick(CLOTHES)), 0, 2.4, 0, 1, 1.3, 1);
+          mesh(f, unitCone, lam(0xfacc15), 0, 4.2, 0, 0.7, 1.2, 0.7);
+          f.position.set((i - 1) * 4.6, 0, -2);
+          g.add(f);
+          floats.push(f);
+        });
+        for (let k = 0; k < 24; k++) P(-8 + (k % 8) * 2.2, 1 + Math.floor(k / 8) * 1.6, { pose: "dance", color: pick(CLOTHES) });
+        ev.update = (t) => floats.forEach((f, i) => (f.position.y = Math.abs(Math.sin(t * 2 + i)) * 0.35));
+        break;
+      }
+      case "dogshow":
+        for (let k = 0; k < 12; k++) {
+          const a = (k / 12) * 6.28;
+          P(Math.cos(a) * 4.5, Math.sin(a) * 4.5, { pose: "walk", dog: true, speed: 1.2, loop: true, path: Array.from({ length: 12 }, (_, i) => ({ x: ev.x + Math.cos((i / 12) * 6.28) * 4.5, z: ev.z + Math.sin((i / 12) * 6.28) * 4.5 })), seg: (k + 1) % 12 });
+        }
+        box(g, 0xfacc15, 0, 0.3, 0, 1.6, 0.6, 1.6);
+        P(0, 0, { pose: "wave", lift: 0.6, color: 0xef4444 });
+        break;
+      case "flashmob":
+        for (let r = 0; r < 4; r++)
+          for (let k = 0; k < 6; k++) P(-5 + k * 2, -3 + r * 2, { pose: "dance", color: (r + k) % 2 ? 0xfacc15 : 0x111827, phase: 0 });
+        box(g, 0x111318, -7.4, 0.8, 0, 1.2, 1.6, 1.2);
+        break;
+      case "fishing":
+        for (let k = 0; k < 6; k++) {
+          P(-7 + k * 2.8, 4, { pose: "sit", h: 0 });
+          box(g, 0x6b4a2f, -7 + k * 2.8, 1.5, 6, 0.08, 0.08, 3.4).rotation.x = -0.45;
+          box(g, 0x60a5fa, -6 + k * 2.8, 0.3, 4, 0.6, 0.5, 0.6);
+        }
+        break;
       case "yoga":
         for (let r = 0; r < 3; r++)
           for (let k = 0; k < 4; k++) {
@@ -520,7 +576,7 @@ export class CityLife {
     this.t -= dt;
     if (this.t <= 0) {
       this.t = 9;
-      if (this.events.length < 9) {
+      if (this.events.length < 12) {
         const ev = this.spawn(player);
         if (ev) onNew(ev);
       }

@@ -7,6 +7,7 @@ import {
   BOUNDS, CANAL, CANAL_BRIDGE_ROWS, CROSSING_ROWS, EDGES, FOREST_A, NODES, POND, RAIL_X, RIVER, RIVER_BRIDGES,
   ROAD_HALF, WALK, X, YARDS, Z, cellRect, groundHeight, height, isWater, pointOn, rng, zoneOf, type V2, type Zone,
 } from "./map";
+import { buildLandmarks, FERRIS } from "./landmarks";
 import { makeSpot, project, type Spot } from "./nav";
 
 export interface SignalVisuals {
@@ -43,6 +44,7 @@ export interface City {
   anchors: Anchor[];
   snowProps: THREE.Group;
   fountains: V2[];
+  animate: (t: number, dt: number) => void;
 }
 
 // Заправка и сервис: у северного тротуара Парковой улицы
@@ -376,13 +378,13 @@ export function buildCity(): City {
   }
 
   // ---------- размещение объектов ----------
-  const solidBox = (name: string, x: number, z: number, rot: number, scale = 1, sy = 1, shrink = 0.3) => {
+  const solidBox = (name: string, x: number, z: number, rot: number, scale = 1, sy = 1, shrink = 0.3, tint = 0xffffff) => {
     const f = b.footprint(name, x, z, rot, scale);
     const hs = [gh(f.x0, f.z0), gh(f.x1, f.z0), gh(f.x0, f.z1), gh(f.x1, f.z1)];
     const top = Math.max(...hs);
     const low = Math.min(...hs);
     if (top - low > 0.15) b.box((f.x0 + f.x1) / 2, low - 0.3, (f.z0 + f.z1) / 2, f.x1 - f.x0, top - low + 0.45, f.z1 - f.z0, STONE, GROUND.stone);
-    b.place(name, x, top + (isKay(name) ? 0.1 : 0.12), z, rot, scale, sy);
+    b.place(name, x, top + (isKay(name) ? 0.1 : 0.12), z, rot, scale, sy, tint);
     world.box(f.x0 + shrink, f.x1 - shrink, f.z0 + shrink, f.z1 - shrink);
     footprints.push({ ...f, tone: sy > 1.25 ? 1 : 0 });
     return f;
@@ -405,7 +407,10 @@ export function buildCity(): City {
   const tree = (x: number, z: number, kind = pick(trees), scale = 0.8 + rand() * 0.4) => {
     if (near(x, z, 6.5) || isWater(x, z) || nearPath(x, z, 4)) return;
     if (world.overlaps(x - 1, x + 1, z - 1, z + 1)) return;
-    b.place(kind, x, gh(x, z), z, rand() * 6.28, scale);
+    // пёстрая листва: осенние дубы и цветущие берёзы
+    const r = rand();
+    const tint = kind === "oak" && r < 0.22 ? 0xffb45a : kind === "birch" && r < 0.2 ? 0xffb3d1 : kind === "birch" && r < 0.35 ? 0xffe066 : 0xffffff;
+    b.place(kind, x, gh(x, z), z, rand() * 6.28, scale, 1, tint);
     world.circle(x, z, 0.45);
   };
 
@@ -465,7 +470,11 @@ export function buildCity(): City {
     solidBox("mixedUse", -109, 30, H);
   }
 
+  // достопримечательности ставятся раньше домов, чтобы занять свои участки
+  const animate = buildLandmarks({ extra, world, footprints, ground: gh, free });
+
   // жилые и деловые кварталы
+  const facades = [0xffffff, 0xffffff, 0xffffff, 0xffe0cc, 0xdcf2e0, 0xd8eaff, 0xeadfff, 0xfff0c4, 0xffdbe2];
   const houses = ["bungalow", "ranch", "cubic", "house1F"];
   const fillRect = (zone: Zone, x0: number, x1: number, z0: number, z1: number) => {
     const sides = [
@@ -497,7 +506,7 @@ export function buildCity(): City {
         const c = side.at(s + w / 2, d / 2 + setback);
         const f = b.footprint(name, c.x, c.z, side.rot, scale);
         if (s + w <= side.len && f.x0 >= x0 - 0.6 && f.x1 <= x1 + 0.6 && f.z0 >= z0 - 0.6 && f.z1 <= z1 + 0.6 && free(f, 0.2)) {
-          solidBox(name, c.x, c.z, side.rot, scale, sy);
+          solidBox(name, c.x, c.z, side.rot, scale, sy, 0.3, pick(facades));
           const front = side.at(s + w / 2, 0.4);
           if (zone === "suburb") {
             for (let q = -1; q <= 1; q += 2) {
@@ -593,6 +602,7 @@ export function buildCity(): City {
       const x = -54 + rand() * 100;
       const z = 66 + rand() * 100;
       if (Math.hypot(x - POND.x, z - POND.z) < 27) continue;
+      if (Math.hypot(x - FERRIS.x, z - FERRIS.z) < 11) continue;
       if (Math.hypot(x + 34, z - 150) < 11 || Math.hypot(x - 32, z - 82) < 11) continue; // лужайки для событий
       if (n % 9 === 0) prop("bushRound", x, z, rand() * 6, 0.5);
       else if (n % 13 === 0) prop("picnic", x, z, rand() * 6, 1);
@@ -786,7 +796,7 @@ export function buildCity(): City {
 
   const group = b.build();
   group.add(extra);
-  return { group, world, signals: { lamps, strips: stripMesh, info }, barriers, lampPool, footprints, crosswalks, anchors, snowProps, fountains };
+  return { group, world, signals: { lamps, strips: stripMesh, info }, barriers, lampPool, footprints, crosswalks, anchors, snowProps, fountains, animate };
 }
 
 function glowTexture() {

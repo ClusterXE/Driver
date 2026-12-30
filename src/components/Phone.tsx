@@ -1,7 +1,5 @@
 import { useRef, useState } from "react";
-import {
-  CARS, DRIVER_DAILY, LICENSE_DAILY, PAX, UPGRADES, WEATHER, driverIncome, hireCost, officeCost, officeSlots, timeInfo,
-} from "../game/economy";
+import { PAX, WEATHER, timeInfo } from "../game/economy";
 import type { Game, PhoneTab } from "../game/engine";
 import MapView from "./MapView";
 import { Btn, Icon, Stars, clock, money } from "./ui";
@@ -20,14 +18,15 @@ function OrdersApp({ game }: { game: Game }) {
   const { ride, result, orders } = game;
   if (result)
     return (
-      <div className="flex h-full flex-col items-center gap-1.5 overflow-y-auto p-3 text-center">
+      <div className="flex h-full flex-col items-center gap-1 overflow-y-auto p-2 text-center">
         <div className={label}>Поездка завершена · {result.name}</div>
-        <div className="text-2xl leading-none"><Stars n={result.stars} /></div>
-        <div className="text-xl font-bold tabular-nums">
+        <div className="flex items-baseline gap-3 text-lg font-bold tabular-nums">
+          <Stars n={result.stars} />
+          <span>
           {money(result.fare)}
-          {result.tip > 0 && <span className="text-emerald-300"> +{money(result.tip)}</span>}
+          {result.tip > 0 && <span className="text-emerald-300"> +{money(result.tip)}</span>}</span>
         </div>
-        <div className="line-clamp-2 text-[11px] text-slate-400">«{result.comment}»</div>
+        <div className="line-clamp-1 text-[11px] text-slate-400">«{result.comment}»</div>
         {result.log.length > 0 && (
           <div className="flex flex-wrap justify-center gap-1">
             {result.log.map((l) => (
@@ -37,7 +36,7 @@ function OrdersApp({ game }: { game: Game }) {
             ))}
           </div>
         )}
-        <Btn tone="accent" className="mt-auto w-full py-1.5" onClick={() => game.closeResult()}>Готово</Btn>
+        <Btn tone="accent" className="mt-auto w-full shrink-0" onClick={() => game.closeResult()}>{game.save.autoAccept ? "Готово (закроется само)" : "Готово"}</Btn>
       </div>
     );
 
@@ -48,7 +47,7 @@ function OrdersApp({ game }: { game: Game }) {
     const left = Math.ceil(o.eta - ride.elapsed);
     const status = ride.phase === "toPickup" ? "Подъезжайте к клиенту" : ride.phase === "boarding" ? "Посадка…" : ride.phase === "leaving" ? "Высадка…" : "Везём в точку B";
     return (
-      <div className="flex h-full flex-col gap-1.5 p-2.5 text-[11px]">
+      <div className="flex h-full flex-col gap-1 overflow-y-auto p-2 text-[11px]">
         <div className="flex items-center justify-between">
           <div>
             <div className={label}>{status}</div>
@@ -59,7 +58,7 @@ function OrdersApp({ game }: { game: Game }) {
             <div className="text-sm font-bold tabular-nums text-amber-300">{money(o.fare)}</div>
           </div>
         </div>
-        <div className={`${card} space-y-1 p-2`}>
+        <div className={`${card} px-2 py-1`}>
           <div className={`flex items-center gap-2 ${toPick ? "" : "opacity-40"}`}><i className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" /><span className="truncate">{o.pickup.name}</span></div>
           <div className={`flex items-center gap-2 ${toPick ? "opacity-60" : ""}`}><i className="h-2 w-2 shrink-0 rounded-sm bg-rose-400" /><span className="truncate">{o.dropoff.name}</span></div>
         </div>
@@ -71,6 +70,7 @@ function OrdersApp({ game }: { game: Game }) {
         )}
         {toPick && <div className="text-slate-500">Оценка начнёт считаться, когда клиент сядет.</div>}
         <div className="mt-auto flex gap-1.5">
+          <Btn tone={game.save.autoAccept ? "good" : "ghost"} title="Следующий заказ примется сам" onClick={() => game.toggleAutoAccept()}>⚡ Авто {game.save.autoAccept ? "вкл" : "выкл"}</Btn>
           {ride.phase !== "leaving" && <Btn tone="bad" onClick={() => game.cancelRide()}>Отменить</Btn>}
           <Btn className="flex-1" onClick={() => game.setTab("nav")}>Открыть маршрут</Btn>
         </div>
@@ -81,8 +81,11 @@ function OrdersApp({ game }: { game: Game }) {
   return (
     <div className="flex h-full flex-col gap-1.5 overflow-y-auto p-2">
       <div className="flex items-center justify-between">
-        <span className={label}>{timeInfo(game.hour).label} ×{timeInfo(game.hour).mult} · {WEATHER[game.weather].label} ×{WEATHER[game.weather].price}</span>
-        <Btn tone={game.online ? "good" : "ghost"} onClick={() => game.toggleOnline()}>{game.online ? "● На линии" : "Офлайн"}</Btn>
+        <span className={`${label} min-w-0 truncate`}>Тариф ×{(timeInfo(game.hour).mult * WEATHER[game.weather].price).toFixed(2)}</span>
+        <div className="flex shrink-0 gap-1">
+          <Btn tone={game.save.autoAccept ? "accent" : "ghost"} title="Принимать самый выгодный заказ автоматически" onClick={() => game.toggleAutoAccept()}>⚡ Автоприём {game.save.autoAccept ? "вкл" : "выкл"}</Btn>
+          <Btn tone={game.online ? "good" : "ghost"} onClick={() => game.toggleOnline()}>{game.online ? "● На линии" : "Офлайн"}</Btn>
+        </div>
       </div>
       {orders.length === 0 && <div className="m-auto text-xs text-slate-500">{game.online ? "Ищем заказы поблизости…" : "Выйдите на линию"}</div>}
       {orders.map((o, i) => (
@@ -120,9 +123,9 @@ function NavApp({ game }: { game: Game }) {
       <MapView game={game} overview={overview} />
       {t && m && (
         <div className="absolute left-1.5 top-1.5 flex max-w-[78%] items-stretch overflow-hidden rounded-lg bg-[#10131a]/95 shadow-lg ring-1 ring-white/10">
-          <div className="flex w-11 items-center justify-center bg-blue-500 text-white"><Icon name={m.kind} size={26} /></div>
-          <div className="min-w-0 px-2 py-1">
-            <div className="text-base font-bold leading-tight tabular-nums">{dm} <span className="text-[10px] font-medium text-slate-400">м</span></div>
+          <div className="flex w-8 items-center justify-center bg-blue-500 text-white"><Icon name={m.kind} size={20} /></div>
+          <div className="min-w-0 px-2 py-0.5">
+            <div className="text-sm font-bold leading-tight tabular-nums">{dm} <span className="text-[10px] font-medium text-slate-400">м</span></div>
             <div className="truncate text-[10px] text-slate-400">{MANEUVER[m.kind]} · {m.street}</div>
           </div>
         </div>
@@ -160,9 +163,9 @@ function RadioApp({ game }: { game: Game }) {
   const act = (fn: () => void) => () => { fn(); game.emit(); };
   const st = a.stations[a.station];
   return (
-    <div className="flex h-full flex-col gap-2 p-2.5">
-      <div className={`${card} flex items-center gap-3 p-2.5`}>
-        <button onClick={act(() => a.toggle())} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-400 text-[#14161b]">
+    <div className="flex h-full flex-col gap-1.5 overflow-y-auto p-2">
+      <div className={`${card} flex items-center gap-3 px-2.5 py-1.5`}>
+        <button onClick={act(() => a.toggle())} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-400 text-[#14161b]">
           <Icon name={a.playing ? "pause" : "play"} />
         </button>
         <div className="min-w-0 flex-1">
@@ -192,84 +195,20 @@ function RadioApp({ game }: { game: Game }) {
 }
 
 function BizApp({ game }: { game: Game }) {
-  const [page, setPage] = useState<"service" | "cars" | "tune" | "fleet" | "stats">("service");
   const s = game.save;
-  const pages = [["service", "Сервис"], ["cars", "Авто"], ["tune", "Тюнинг"], ["fleet", "Парк"], ["stats", "Итоги"]] as const;
-  const row = `${card} flex items-center justify-between gap-2 px-2 py-1.5`;
+  const row = `${card} flex items-center justify-between gap-2 px-2 py-1`;
   return (
-    <div className="flex h-full flex-col text-[11px]">
-      <div className="flex gap-0.5 border-b border-white/[.07] px-2 pt-1">
-        {pages.map(([id, name]) => (
-          <button key={id} onClick={() => setPage(id)} className={`border-b-2 px-2 py-1 text-[10px] font-semibold ${page === id ? "border-amber-400 text-white" : "border-transparent text-slate-500"}`}>{name}</button>
-        ))}
-      </div>
-      <div className="flex-1 space-y-1 overflow-y-auto p-2">
-        {page === "service" && (
-          <>
-            {(["fuel", "repair"] as const).map((k) => (
-              <div key={k} className={row}>
-                <span>{k === "fuel" ? "Топливо" : "Состояние"} <b className="tabular-nums">{Math.round(k === "fuel" ? s.fuel : s.health)}%</b></span>
-                <Btn tone="accent" disabled={game.serviceCost(k) <= 0} onClick={() => game.service(k)}>{k === "fuel" ? "Заправить" : "Починить"} · {money(game.serviceCost(k))}</Btn>
-              </div>
-            ))}
-            <div className="text-[10px] text-slate-500">{game.atStation ? "Вы на АЗС — цены обычные." : "Вне АЗС выездной сервис вдвое дороже."}</div>
-            {!game.atStation && <Btn className="w-full" onClick={() => { game.toggleStationNav(); game.setTab("nav"); }}>{game.navStation ? "Отменить маршрут на АЗС" : "Маршрут на АЗС"}</Btn>}
-            {s.fuel <= 0 && <Btn tone="bad" className="w-full" onClick={() => game.emergencyFuel()}>Техпомощь: +25% топлива · 600 ₽</Btn>}
-          </>
-        )}
-        {page === "cars" && CARS.map((c) => (
-          <div key={c.id} className={row}>
-            <div className="min-w-0">
-              <b>{c.name}</b>
-              <div className="truncate text-[9px] text-slate-500">{c.desc} · тариф ×{c.mult}</div>
-            </div>
-            <Btn tone={s.car === c.id ? "good" : "accent"} disabled={s.car === c.id} onClick={() => game.buyCar(c.id)}>
-              {s.car === c.id ? "За рулём" : s.owned.includes(c.id) ? "Сесть" : money(c.price)}
-            </Btn>
-          </div>
-        ))}
-        {page === "tune" && UPGRADES.map((u) => {
-          const lvl = s.upgrades[u.id];
-          return (
-            <div key={u.id} className={row}>
-              <div className="min-w-0">
-                <b>{u.name}</b> <span className="text-amber-400">{"▮".repeat(lvl)}<span className="text-white/15">{"▮".repeat(3 - lvl)}</span></span>
-                <div className="truncate text-[9px] text-slate-500">{u.desc}</div>
-              </div>
-              <Btn tone="accent" disabled={lvl >= u.cost.length} onClick={() => game.buyUpgrade(u.id)}>{lvl >= u.cost.length ? "Макс." : money(u.cost[lvl])}</Btn>
-            </div>
-          );
-        })}
-        {page === "fleet" && (
-          <>
-            <div className={row}>
-              <span>Офис {s.office + 1} ур. · мест {s.drivers.length}/{officeSlots[s.office]}</span>
-              {s.office < officeCost.length - 1 && <Btn onClick={() => game.upgradeOffice()}>Расширить · {money(officeCost[s.office + 1])}</Btn>}
-            </div>
-            {s.drivers.map((d, i) => (
-              <div key={d.name} className={row}>
-                <span>{d.name} {"★".repeat(d.skill)} <span className="text-slate-500">{driverIncome(d)} ₽/ч</span></span>
-                {d.skill < 5 && <Btn onClick={() => game.trainDriver(i)}>Обучить · {money(d.skill * 2000)}</Btn>}
-              </div>
-            ))}
-            {s.drivers.length < officeSlots[s.office] && <Btn tone="accent" className="w-full py-1.5" onClick={() => game.hireDriver()}>Нанять водителя · {money(hireCost(s.drivers.length))}</Btn>}
-            <div className="text-[10px] text-slate-500">Расходы в сутки: {money(LICENSE_DAILY + s.drivers.length * DRIVER_DAILY)}</div>
-          </>
-        )}
-        {page === "stats" && (
-          <div className="grid grid-cols-2 gap-1">
-            {[
-              ["День", s.day], ["Поездок", s.rides], ["Рейтинг", "★ " + game.rating.toFixed(2)], ["Чаевые", money(s.tips)],
-              ["Автопарк принёс", money(s.drivers.reduce((a, d) => a + d.earned, 0))], ["Машин в гараже", s.owned.length],
-            ].map(([k, v]) => (
-              <div key={String(k)} className={`${card} p-2`}>
-                <div className={label}>{k}</div>
-                <div className="text-sm font-bold tabular-nums">{v}</div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+    <div className="flex h-full flex-col gap-1 overflow-y-auto p-2 text-[11px]">
+      <Btn tone="accent" className="w-full shrink-0 py-1.5" onClick={() => game.setShop(true)}>🏪 Бизнес, прокачка и машины (B)</Btn>
+      {(["fuel", "repair"] as const).map((k) => (
+        <div key={k} className={row}>
+          <span>{k === "fuel" ? "⛽ Топливо" : "🔧 Состояние"} <b className="tabular-nums">{Math.round(k === "fuel" ? s.fuel : s.health)}%</b></span>
+          <Btn disabled={game.serviceCost(k) <= 0} onClick={() => game.service(k)}>{k === "fuel" ? "Заправить" : "Починить"} · {money(game.serviceCost(k))}</Btn>
+        </div>
+      ))}
+      {!game.atStation && <Btn className="w-full shrink-0" onClick={() => { game.toggleStationNav(); game.setTab("nav"); }}>{game.navStation ? "Отменить маршрут на АЗС" : "Маршрут на АЗС (там вдвое дешевле)"}</Btn>}
+      {s.fuel <= 0 && <Btn tone="bad" className="w-full shrink-0" onClick={() => game.emergencyFuel()}>Техпомощь: +25% топлива · 600 ₽</Btn>}
+      <div className="text-[10px] text-slate-500">Поездок {s.rides} · чаевые {money(s.tips)} · автопарк принёс {money(s.drivers.reduce((a, d) => a + d.earned, 0))}</div>
     </div>
   );
 }
@@ -277,15 +216,15 @@ function BizApp({ game }: { game: Game }) {
 export default function Phone({ game }: { game: Game }) {
   const tab = game.phoneTab;
   return (
-    <div className={`absolute left-1/2 top-1.5 z-20 w-[460px] max-w-[calc(100vw-12px)] [@media(max-height:560px)]:scale-[.72] origin-top -translate-x-1/2 transition-transform ${game.phoneBig ? "scale-[1.35] max-sm:scale-100" : ""}`}>
+    <div className={`absolute left-1/2 top-1.5 z-20 w-[430px] max-w-[calc(100vw-12px)] [@media(max-height:560px)]:scale-[.72] origin-top -translate-x-1/2 transition-transform ${game.phoneBig ? "scale-[1.35] max-sm:scale-100" : ""}`}>
       <div className="rounded-[26px] bg-[#05060a] p-[5px] shadow-2xl ring-1 ring-white/15">
-        <div className="flex h-[228px] overflow-hidden rounded-[21px] bg-[#10131a] text-slate-100">
-          <nav className="flex w-14 shrink-0 flex-col items-stretch border-r border-white/[.07] py-1.5">
+        <div className="flex h-[184px] overflow-hidden rounded-[21px] bg-[#10131a] text-slate-100">
+          <nav className="flex w-12 shrink-0 flex-col items-stretch border-r border-white/[.07] py-1">
             {TABS.map((t) => (
               <button key={t.id} onClick={(e) => { game.setTab(t.id); e.currentTarget.blur(); }}
                 className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 ${tab === t.id ? "text-amber-400" : "text-slate-500 hover:text-slate-300"}`}>
                 {tab === t.id && <i className="absolute left-0 h-6 w-0.5 rounded-r bg-amber-400" />}
-                <Icon name={t.id} />
+                <Icon name={t.id} size={15} />
                 <span className="text-[8px] font-semibold">{t.label}</span>
                 {t.id === "orders" && game.orders.length > 0 && !game.ride && <i className="absolute right-2 top-1.5 h-1.5 w-1.5 rounded-full bg-emerald-400" />}
               </button>

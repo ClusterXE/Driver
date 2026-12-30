@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Chat from "./components/Chat";
 import Hud from "./components/Hud";
 import Phone from "./components/Phone";
+import Shop from "./components/Shop";
 import { Game, type ControlMode } from "./game/engine";
 
 const noop = () => () => {};
@@ -14,6 +15,7 @@ const KEYS = [
   ["Q · Tab · Enter", "приложения · увеличить телефон · принять"],
   ["T · C", "режим управления · масштаб"],
   ["M · N", "радио · следующая станция"],
+  ["B", "бизнес и магазин"],
 ];
 
 function ControlSwitch({ game }: { game: Game }) {
@@ -66,6 +68,7 @@ export default function App() {
           <Phone game={game} />
           <Hud game={game} touch={touch} />
           <Chat game={game} touch={touch} />
+          {game.shopOpen && <Shop game={game} />}
         </>
       )}
 

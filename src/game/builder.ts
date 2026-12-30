@@ -24,7 +24,7 @@ export type P3 = [number, number, number];
 
 export class Builder {
   private chunks = new Map<string, Buf>();
-  private inst = new Map<string, { name: string; m: THREE.Matrix4[] }>();
+  private inst = new Map<string, { name: string; m: THREE.Matrix4[]; tint: number[] }>();
   private dummy = new THREE.Object3D();
 
   private buf(x: number, z: number, ground: boolean) {
@@ -94,7 +94,7 @@ export class Builder {
   }
 
   /** Экземпляр модели. Для KayKit базовый масштаб 5, для CityVale 1 */
-  place(name: string, x: number, y: number, z: number, rot = 0, scale = 1, sy = 1) {
+  place(name: string, x: number, y: number, z: number, rot = 0, scale = 1, sy = 1, tint = 0xffffff) {
     const base = isKay(name) ? 5 : 1;
     this.dummy.position.set(x, y, z);
     this.dummy.rotation.set(0, rot, 0);
@@ -102,8 +102,9 @@ export class Builder {
     this.dummy.updateMatrix();
     const k = `${name}|${Math.floor(x / CHUNK)}|${Math.floor(z / CHUNK)}`;
     let l = this.inst.get(k);
-    if (!l) this.inst.set(k, (l = { name, m: [] }));
+    if (!l) this.inst.set(k, (l = { name, m: [], tint: [] }));
     l.m.push(this.dummy.matrix.clone());
+    l.tint.push(tint);
   }
 
   /** Габариты модели в плане после поворота */
@@ -145,13 +146,17 @@ export class Builder {
       mesh.castShadow = !ground;
       group.add(mesh);
     }
-    for (const { name, m } of this.inst.values()) {
+    const color = new THREE.Color();
+    for (const { name, m, tint } of this.inst.values()) {
       const md = model(name);
       for (const kind of ["solid", "card"] as const) {
         const geo = md[kind];
         if (!geo) continue;
         const mesh = new THREE.InstancedMesh(geo, kind === "solid" ? solid : card, m.length);
-        m.forEach((mm, i) => mesh.setMatrixAt(i, mm));
+        m.forEach((mm, i) => {
+          mesh.setMatrixAt(i, mm);
+          mesh.setColorAt(i, color.setHex(tint[i]));
+        });
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         if (kind === "card") mesh.customDepthMaterial = depth;
