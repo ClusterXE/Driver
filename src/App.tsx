@@ -4,6 +4,7 @@ import Chat from "./components/Chat";
 import Garage from "./components/Garage";
 import Dialog from "./components/Dialog";
 import Hud from "./components/Hud";
+import LevelBadge from "./components/LevelBadge";
 import Phone from "./components/Phone";
 import Shop from "./components/Shop";
 import { Game, type ControlMode } from "./game/engine";
@@ -17,6 +18,8 @@ const KEYS = [
   ["Shift", "нитро"],
   ["J", "события и челленджи"],
   ["1 2 3 4", "ответы пассажиру и в диалогах"],
+  ["V", "спецприём во время задания"],
+  ["G", "маршрут к трамплину на крыши"],
   ["E", "взять челлендж у светящегося столба"],
   ["Q · Tab · Enter", "приложения · увеличить телефон · принять"],
   ["T · C", "режим управления · масштаб"],
@@ -72,6 +75,7 @@ export default function App() {
       {playing && (
         <>
           <Phone game={game} />
+          <LevelBadge game={game} />
           <Hud game={game} touch={touch} />
           <Chat game={game} touch={touch} />
           {game.shopOpen && <Shop game={game} />}
@@ -118,9 +122,9 @@ export default function App() {
                 </button>
                 <ControlSwitch game={game} />
                 <div className="rounded-xl px-3 py-2 ring-1 ring-white/10">
-                  <div className="mb-1 text-[11px] text-slate-400">Озвучка диалогов · Kokoro скачает ~90 МБ один раз</div>
-                  <div className="grid grid-cols-3 gap-1 text-xs font-semibold">
-                    {([["kokoro", "Kokoro"], ["system", "Системная"], ["off", "Выкл"]] as const).map(([id, name]) => (
+                  <div className="mb-1 text-[11px] text-slate-400">Озвучка диалогов</div>
+                  <div className="grid grid-cols-2 gap-1 text-xs font-semibold">
+                    {([["system", "Системная"], ["off", "Выкл"]] as const).map(([id, name]) => (
                       <button key={id} onClick={() => { game.voice.setMode(id); game.emit(); }} className={`rounded-lg py-1 ${game.voice.mode === id ? "bg-amber-400 text-[#14161b]" : "bg-white/[.06]"}`}>{name}</button>
                     ))}
                   </div>

@@ -1,4 +1,5 @@
 // Загород, уличный декор, плакаты на стенах и цифровые билборды.
+import { ROOFS } from "./rooftops";
 import * as THREE from "three";
 import { GROUND, NO_TEX, buildCar, cityMaterial } from "./assets";
 import { Builder, rgb } from "./builder";
@@ -186,6 +187,8 @@ export function buildDecor(city: City, crowd: Crowd): Decor {
     if (f.tone !== 1 || i % 5 !== 1 || k >= 12) return;
     const x = (f.x0 + f.x1) / 2;
     const z = (f.z0 + f.z1) / 2;
+    // на проезжих крышах щиты не ставим
+    if (ROOFS.some((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1)) return;
     ray.set(new THREE.Vector3(x, 60, z), new THREE.Vector3(0, -1, 0));
     ray.far = 80;
     const hit = ray.intersectObject(city.group, true)[0];

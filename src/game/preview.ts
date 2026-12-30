@@ -249,6 +249,48 @@ function build(kind: string, level: number, spin: ((t: number) => void)[]): THRE
       for (const s of [-0.7, 0.7]) cyl(g, 0xf59e0b, s, 0.6, 0.72, 0.35, 0.06).rotation.x = Math.PI / 2;
       break;
     }
+    case "parking": {
+      box(g, 0x475569, 0, 0.05, 0, 4, 0.1, 3);
+      for (let f = 1; f < level; f++) box(g, 0x94a3b8, -0.4, f * 0.9, -0.5, 3, 0.15, 1.8);
+      for (let k = 0; k < level + 1; k++) box(g, [0xef4444, 0x3b82f6, 0x22c55e, 0xf59e0b][k], -1.3 + k * 0.85, 0.4, 0.5, 0.6, 0.4, 1.1);
+      box(g, 0x2563eb, 1.7, 1.2, 1, 0.8, 0.8, 0.15);
+      box(g, 0x334155, 1.7, 0.45, 1, 0.12, 0.9, 0.12);
+      break;
+    }
+    case "merch": {
+      box(g, 0xfef3c7, 0, 0.7, 0, 1.6 + level * 0.4, 1.4, 1.4);
+      for (let k = 0; k < 6; k++) box(g, k % 2 ? 0xffffff : 0xec4899, -0.9 + k * 0.36, 1.55, 0.8, 0.36, 0.12, 0.5);
+      for (let k = 0; k < level; k++) {
+        mesh(g, new THREE.IcosahedronGeometry(0.28, 1), 0xfacc15, -0.6 + k * 0.6, 1.95, 0);
+        mesh(g, new THREE.IcosahedronGeometry(0.17, 1), 0xfacc15, -0.6 + k * 0.6, 2.32, 0.12);
+      }
+      break;
+    }
+    case "drone": {
+      box(g, 0x334155, 0, 0.1, 0, 3, 0.2, 2);
+      for (let k = 0; k < level; k++) {
+        const d = new THREE.Group();
+        box(d, 0x0ea5e9, 0, 0, 0, 0.6, 0.25, 0.6);
+        box(d, 0xd97706, 0, -0.3, 0, 0.4, 0.35, 0.4);
+        for (const sx of [-0.45, 0.45]) for (const sz of [-0.45, 0.45]) cyl(d, 0xe2e8f0, sx, 0.2, sz, 0.26, 0.04);
+        d.position.set((k - (level - 1) / 2) * 1.3, 1.4 + (k % 2) * 0.5, 0);
+        g.add(d);
+        spin.push((t) => (d.position.y = 1.4 + (k % 2) * 0.5 + Math.sin(t * 3 + k) * 0.15));
+      }
+      break;
+    }
+    case "hotel":
+    case "tower": {
+      const floors = kind === "tower" ? 2 + level * 2 : 1 + level;
+      const w = kind === "tower" ? 1.5 : 2.6;
+      for (let f = 0; f < floors; f++) {
+        box(g, kind === "tower" ? 0x38bdf8 : 0xf9a8d4, 0, 0.3 + f * 0.6, 0, w, 0.46, 1.4);
+        box(g, 0xf8fafc, 0, 0.58 + f * 0.6, 0, w + 0.15, 0.1, 1.55);
+      }
+      box(g, 0xfacc15, 0, floors * 0.6 + 0.35, 0, 0.9, 0.35, 0.3);
+      if (kind === "tower") cyl(g, 0xe2e8f0, 0, floors * 0.6 + 1, 0, 0.05, 1.1);
+      break;
+    }
     default: // водитель
       box(g, 0x2563eb, 0, 1.3, 0, 1, 1.2, 0.6);
       mesh(g, new THREE.IcosahedronGeometry(0.45, 1), 0xf1c7a3, 0, 2.35, 0);

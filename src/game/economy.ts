@@ -1,3 +1,4 @@
+import type { Look } from "./cosmetics";
 import type { V2 } from "./map";
 import { findRoute, makeSpot, project, randomSpot, type Spot } from "./nav";
 
@@ -72,7 +73,7 @@ export const UPGRADES: ShopItem<UpgradeId>[] = [
   { id: "audio", name: "Аудиосистема", icon: "🔊", desc: "Хороший звук поднимает чаевые.", cost: [1200, 3000, 6000], levels: ["+8% чаевые с радио", "+16% чаевые с радио", "+24% чаевые с радио"] },
 ];
 
-export type BizId = "dispatch" | "wash" | "service" | "station" | "ads" | "cafe" | "airport" | "charge" | "rent" | "school" | "radio";
+export type BizId = "dispatch" | "wash" | "service" | "station" | "ads" | "cafe" | "airport" | "charge" | "rent" | "school" | "radio" | "parking" | "merch" | "drone" | "hotel" | "tower";
 export const BUSINESS: (ShopItem<BizId> & { income: number[] })[] = [
   { id: "dispatch", name: "Диспетчерская", icon: "📡", desc: "Ловит больше заказов по городу.", cost: [3000, 9000, 20000], income: [0, 0, 0, 0],
     levels: ["заказы на 20% чаще", "+35% чаще, 4 заказа в списке", "+50% чаще, тариф +5%"] },
@@ -101,6 +102,45 @@ BUSINESS.push(
   { id: "radio", name: "Студия Cozy FM", icon: "📻", desc: "Своя волна: реклама приносит деньги.", cost: [12000, 28000, 55000], income: [0, 120, 260, 480],
     levels: ["ночной эфир, 120 ₽/ч", "дневной эфир, 260 ₽/ч", "весь эфир, 480 ₽/ч"] },
 );
+BUSINESS.push(
+  { id: "parking", name: "Платная парковка", icon: "🅿️", desc: "Свой двор со шлагбаумом: деньги капают, пока вы катаетесь.", cost: [2800, 7500, 17000], income: [0, 35, 85, 165],
+    levels: ["8 мест, 35 ₽/ч", "24 места, 85 ₽/ч", "многоуровневая, 165 ₽/ч"] },
+  { id: "merch", name: "Лавка сувениров", icon: "🧸", desc: "Уточки и брелоки с вашим такси.", cost: [4500, 11000, 24000], income: [0, 55, 125, 235],
+    levels: ["ларёк, 55 ₽/ч", "магазин, 125 ₽/ч", "бренд города, 235 ₽/ч"] },
+  { id: "drone", name: "Доставка дронами", icon: "🚁", desc: "Посылки летают над пробками.", cost: [14000, 32000, 65000], income: [0, 160, 360, 660],
+    levels: ["3 дрона, 160 ₽/ч", "9 дронов, 360 ₽/ч", "рой, 660 ₽/ч"] },
+  { id: "hotel", name: "Отель «У счётчика»", icon: "🏨", desc: "Гости отеля заказывают только ваше такси.", cost: [22000, 48000, 95000], income: [0, 250, 560, 1000],
+    levels: ["12 номеров, 250 ₽/ч", "40 номеров, 560 ₽/ч", "пять звёзд, 1000 ₽/ч"] },
+  { id: "tower", name: "Башня Driver", icon: "🗼", desc: "Небоскрёб с вашими шашечками. Вершина империи.", cost: [60000, 120000, 240000], income: [0, 600, 1300, 2400],
+    levels: ["10 этажей, 600 ₽/ч", "30 этажей, 1300 ₽/ч, тариф +5%", "шпиль в облаках, 2400 ₽/ч, тариф +10%"] },
+);
+
+/** связки: несколько бизнесов вместе дают дополнительный бонус */
+export interface Synergy {
+  id: string;
+  icon: string;
+  name: string;
+  need: Partial<Record<BizId, number>>;
+  desc: string;
+  income?: number;
+  fare?: number;
+  tip?: number;
+}
+export const SYNERGIES: Synergy[] = [
+  { id: "road", icon: "🛠️", name: "Придорожный комплекс", need: { wash: 1, service: 1, station: 1 }, desc: "+150 ₽/ч", income: 150 },
+  { id: "media", icon: "📺", name: "Медиахолдинг", need: { ads: 2, radio: 1 }, desc: "тариф +8%", fare: 0.08 },
+  { id: "hospitality", icon: "🛎️", name: "Гостеприимство", need: { cafe: 2, hotel: 1 }, desc: "чаевые +20%", tip: 0.2 },
+  { id: "green", icon: "🌱", name: "Зелёный город", need: { charge: 2, drone: 1 }, desc: "+250 ₽/ч", income: 250 },
+  { id: "brand", icon: "⭐", name: "Народный бренд", need: { merch: 2, ads: 1, parking: 1 }, desc: "тариф +5% и чаевые +10%", fare: 0.05, tip: 0.1 },
+  { id: "empire", icon: "👑", name: "Транспортная империя", need: { tower: 1, airport: 2, rent: 2, dispatch: 2 }, desc: "+700 ₽/ч, тариф +10%", income: 700, fare: 0.1 },
+];
+export const synergyOn = (business: Record<BizId, number>, s: Synergy) => Object.entries(s.need).every(([k, v]) => business[k as BizId] >= v);
+export const synergyBonus = (business: Record<BizId, number>, key: "income" | "fare" | "tip") =>
+  SYNERGIES.reduce((a, s) => a + (synergyOn(business, s) ? (s[key] ?? 0) : 0), 0);
+
+export const PROMO_MINUTES = 360;
+export const promoCost = (level: number) => 800 + level * 250;
+
 export const OFFICE_ITEM: ShopItem<"office"> = {
   id: "office", name: "Офис таксопарка", icon: "🏢", desc: "Места для наёмных водителей — они зарабатывают сами.", cost: [0, 8000, 25000],
   levels: ["2 водителя", "5 водителей", "8 водителей"],
@@ -260,6 +300,16 @@ export interface SaveData {
   records: Record<string, number>;
   /** сколько раз таксист был героем новостей */
   fame: number;
+  /** внешний вид и тюнинг каждой машины */
+  looks: Record<string, Look>;
+  /** купленные детали и краски */
+  parts: string[];
+  /** лучшая медаль челленджа: 1 бронза … 3 золото */
+  medals: Record<string, number>;
+  /** день, в который уже взят приз «челленджа дня» */
+  dailyDone: number;
+  /** сколько игровых минут ещё идёт рекламная акция */
+  promo: number;
 }
 
 /** Уровень таксопарка: растёт от поездок и заданий, поднимает тариф */
@@ -286,7 +336,7 @@ export const newSave = (): SaveData => ({
   tips: 0,
   fuel: 100,
   health: 100,
-  business: { dispatch: 0, wash: 0, service: 0, station: 0, ads: 0, cafe: 0, airport: 0, charge: 0, rent: 0, school: 0, radio: 0 },
+  business: { dispatch: 0, wash: 0, service: 0, station: 0, ads: 0, cafe: 0, airport: 0, charge: 0, rent: 0, school: 0, radio: 0, parking: 0, merch: 0, drone: 0, hotel: 0, tower: 0 },
   autoAccept: false,
   missionsDone: [],
   jumps: 0,
@@ -297,6 +347,11 @@ export const newSave = (): SaveData => ({
   story: null,
   records: {},
   fame: 0,
+  looks: {},
+  parts: [],
+  medals: {},
+  dailyDone: 0,
+  promo: 0,
 });
 
 const KEY = "taxi-tycoon-save-v1";

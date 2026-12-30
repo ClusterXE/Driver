@@ -1,5 +1,5 @@
 import { PAX, WEATHER, timeInfo } from "../game/economy";
-import { CHALLENGES } from "../game/challenges";
+import { CHALLENGES, MEDALS, dailyOf } from "../game/challenges";
 import { MISSIONS } from "../game/missions";
 import { MAX_LEVEL, UNLOCKS, levelInfo } from "../game/progress";
 import { SPECIALS } from "../game/specials";
@@ -130,20 +130,25 @@ function EventsApp({ game }: { game: Game }) {
     <div className="flex h-full flex-col gap-1 overflow-y-auto p-1.5 text-[11px]">
       <div className="text-center text-[10px] text-slate-500">Спецвызовы приходят сами и неожиданно · выполнено {done.filter((q) => s.missionsDone.includes(q.id)).length} из {done.length}</div>
       {s.story && <div className={`${card} px-2 py-1 text-amber-200`}>💬 Есть история для следующего пассажира</div>}
-      <div className={label}>Челленджи на карте</div>
-      {CHALLENGES.map((c) => (
-        <div key={c.id} className={`${card} flex shrink-0 items-center gap-2 px-2 py-0.5`} title={c.desc}>
-          <span>{c.icon}</span>
-          <span className="min-w-0 flex-1 truncate">{c.title}</span>
-          <span className={c.id in s.records ? "text-emerald-300" : "text-amber-300"}>{c.id in s.records ? `✓ ${s.records[c.id]} с` : money(c.reward)}</span>
-        </div>
-      ))}
+      <div className={label}>Челленджи · медали {Object.values(s.medals).reduce((a, b) => a + b, 0)}/{CHALLENGES.length * 3}</div>
+      {CHALLENGES.map((c) => {
+        const daily = dailyOf(s.day) === c.id && s.dailyDone !== s.day;
+        const medal = s.medals[c.id] ?? (c.id in s.records ? 1 : 0);
+        return (
+          <button key={c.id} onClick={(e) => { game.navChallenge(c.id); e.currentTarget.blur(); }} title={`${c.desc}. Нажмите — маршрут`}
+            className={`${card} flex shrink-0 items-center gap-2 px-2 py-0.5 text-left ${game.navPoint?.name === c.title ? "!ring-sky-400" : ""}`}>
+            <span>{c.icon}</span>
+            <span className="min-w-0 flex-1 truncate">{c.title}{daily && <b className="ml-1 text-rose-300">×2 дня</b>}</span>
+            {medal > 0 && <span>{MEDALS[medal]} <span className="text-slate-400">{s.records[c.id]} с</span></span>}
+            {medal < 3 && <span className="text-amber-300">{money(c.reward * (daily ? 2 : 1) * (medal ? 0.4 : 1))}</span>}
+          </button>
+        );
+      })}
     </div>
   );
 }
 
 const VOICES: { id: VoiceMode; name: string }[] = [
-  { id: "kokoro", name: "Kokoro" },
   { id: "system", name: "Системный" },
   { id: "off", name: "Выкл" },
 ];
@@ -224,6 +229,7 @@ function BizApp({ game }: { game: Game }) {
       ))}
       {!game.atStation && <Btn className="w-full shrink-0" onClick={() => game.toggleStationNav()}>{game.navStation ? "Отменить маршрут на АЗС" : "Маршрут на АЗС (там вдвое дешевле)"}</Btn>}
       <Btn className="w-full shrink-0" onClick={() => game.toggleGarageNav()}>{game.navGarage ? "Отменить маршрут в гараж" : "🚗 Маршрут в гараж"}</Btn>
+      <Btn className="w-full shrink-0" onClick={() => game.toggleRoofNav()}>{game.navRoof ? "Отменить маршрут к трамплину" : "🏙️ Трамплин на крыши (G)"}</Btn>
       {s.fuel <= 0 && <Btn tone="bad" className="w-full shrink-0" onClick={() => game.emergencyFuel()}>Техпомощь: +25% топлива · 600 ₽</Btn>}
       <div className="text-[10px] text-slate-500">Поездок {s.rides} · чаевые {money(s.tips)} · автопарк принёс {money(s.drivers.reduce((a, d) => a + d.earned, 0))}</div>
     </div>
@@ -233,7 +239,7 @@ function BizApp({ game }: { game: Game }) {
 export default function Phone({ game }: { game: Game }) {
   const tab = game.phoneTab;
   return (
-    <div className={`absolute left-1/2 top-1.5 z-20 w-[398px] max-w-[calc(100vw-12px)] [@media(max-height:560px)]:scale-[.72] origin-top -translate-x-1/2 transition-transform ${game.phoneBig ? "scale-[1.35] max-sm:scale-100" : ""}`}>
+    <div className={`absolute left-1/2 top-[56px] [@media(max-height:560px)]:!top-[40px] z-20 w-[398px] max-w-[calc(100vw-12px)] [@media(max-height:560px)]:scale-[.72] origin-top -translate-x-1/2 transition-transform ${game.phoneBig ? "scale-[1.35] max-sm:scale-100" : ""}`}>
       <div className="rounded-[26px] bg-[#05060a] p-[5px] shadow-2xl ring-1 ring-white/15">
         <div className="flex h-[148px] overflow-hidden rounded-[21px] bg-[#10131a] text-slate-100">
           <nav className="flex w-11 shrink-0 flex-col items-stretch border-r border-white/[.07]">
@@ -251,7 +257,7 @@ export default function Phone({ game }: { game: Game }) {
             <header className="flex items-center justify-between border-b border-white/[.07] px-2.5 py-0.5 text-[10px] tabular-nums text-slate-400">
               <span>{clock(game.save.minutes)} · день {game.save.day}</span>
               <span>{WEATHER[game.weather].icon} {WEATHER[game.weather].label}</span>
-              <span className="text-amber-300">★ {game.rating.toFixed(1)} · {game.save.level} лвл</span>
+              <span className="text-amber-300">★ {game.rating.toFixed(1)}</span>
               <b className="text-[11px] text-slate-100">{money(game.save.money)}</b>
             </header>
             <div className="min-h-0 flex-1">

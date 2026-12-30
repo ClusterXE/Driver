@@ -1,6 +1,7 @@
 // Разговор с пассажиром. Реплики зависят от характера клиента и того, что происходит в дороге.
 // Пока клиент не в машине, он говорит только о себе и об ожидании — дороги он не видит.
 import type { Order, PaxType, WeatherId } from "./economy";
+import { EXTRA_BYE, EXTRA_DRIVER_TALK, EXTRA_HELLO, EXTRA_LINES, EXTRA_THREADS, EXTRA_WAITING } from "./dialogueExtra";
 
 export interface Message {
   id: number;
@@ -14,6 +15,8 @@ export interface Option {
   answer?: string;
   next?: Option[];
   request?: RequestKind;
+  /** реакция игры на выбранный ответ (сюжетные диалоги) */
+  action?: () => void;
 }
 
 export type RequestKind = "radioOff" | "radioOn" | "faster" | "slower";
@@ -40,6 +43,7 @@ function decorate(text: string, mood: number) {
 
 /** темы, которые водитель заводит сам: [вопрос водителя, ответы пассажира] */
 const DRIVER_TALK: [string, string[]][] = [
+  ...EXTRA_DRIVER_TALK,
   ["Как вам город в этом сезоне?", ["Деревьев стало больше, заметили? Прямо лес.", "Стройки на каждом углу. Город растёт.", "Шары летают, дирижабль летает, а автобус так и не ходит."]],
   ["За городом бывали?", ["В Берёзовке у меня тётя. Кормит до отвала.", "Был в каньоне. Кактус обнял. Больше не обнимаю.", "Ходил к камням в поле. Ничего не понял, но впечатлён."]],
   ["Кем работаете?", ["Дегустатором мороженого. Горло болит, но я держусь.", "Бухгалтером. Не спрашивайте про квартальный отчёт.", "Настраиваю пианино. Город фальшивит.", "Придумываю названия для обоев."]],
@@ -346,7 +350,7 @@ export class Dialogue {
   }
 
   /** реплика из задания: без случайной болтовни */
-  narrate(speaker: string, line: string, delay = 0.3) {
+  narrate(speaker: string, line: string, delay = 0.3, options?: Option[]) {
     if (!this.done || this.name !== speaker) {
       this.messages = [];
       this.options = [];
@@ -358,7 +362,7 @@ export class Dialogue {
       this.aboard = false;
     }
     this.story = true;
-    this.pax(line, delay);
+    this.pax(line, delay, options);
   }
 
   start(order: Order, weather: WeatherId) {
@@ -371,7 +375,7 @@ export class Dialogue {
     this.type = order.type;
     this.waitT = 9;
     this.waited = 0;
-    this.lines = [...WAITING].sort(() => Math.random() - 0.5);
+    this.lines = [...WAITING, ...EXTRA_WAITING].sort(() => Math.random() - 0.5);
     // о погоде клиент знает: он стоит на улице
     if (weather === "rain" || weather === "storm") this.lines.push("Мокну под дождём, поторопитесь ☔");
     if (weather === "snow") this.lines.push("Снеговик уже предлагает мне погреться ⛄");
@@ -387,8 +391,8 @@ export class Dialogue {
     this.aboard = true;
     this.cooldown = 5;
     this.threadT = 8;
-    this.threads = [...THREADS].sort(() => Math.random() - 0.5);
-    let hello = pick(HELLO[order.type]).replace("{to}", order.dropoff.name);
+    this.threads = [...THREADS, ...EXTRA_THREADS].sort(() => Math.random() - 0.5);
+    let hello = pick([...HELLO[order.type], ...EXTRA_HELLO[order.type]]).replace("{to}", order.dropoff.name);
     if (weather === "rain" || weather === "storm") hello += " Ну и льёт! 🌧️";
     else if (weather === "snow") hello += " Бр-р, снег. ❄️";
     else if (hour >= 22 || hour < 5) hello += " Поздно уже… 🌙";
@@ -444,6 +448,8 @@ export class Dialogue {
     this.push("me", o.label);
     if (o.request) this.ask(o.request);
     if (o.answer) this.pax(o.answer, 1.1, o.next);
+    else if (o.next) this.options = o.next;
+    o.action?.();
   }
 
   private autoChoose() {
@@ -482,7 +488,7 @@ export class Dialogue {
     this.mood = Math.max(0, Math.min(100, this.mood + mood));
     this.queue = this.queue.filter((q) => !q.options);
     this.options = [];
-    this.pax(pick(line.by?.[this.type] ?? line.text), 0.35, line.options);
+    this.pax(pick(line.by?.[this.type] ?? [...line.text, ...(EXTRA_LINES[key] ?? [])]), 0.35, line.options);
   }
 
   finish(stars: number, tip: number) {
@@ -491,7 +497,7 @@ export class Dialogue {
     this.aboard = false;
     this.done = true;
     this.request = null;
-    this.push("pax", pick(BYE[stars - 1]) + (tip > 0 ? " Вот вам на кофе. ☕" : ""));
+    this.push("pax", pick([...BYE[stars - 1], ...EXTRA_BYE[stars - 1]]) + (tip > 0 ? " Вот вам на кофе. ☕" : ""));
     if (tip > 0) this.push("sys", `💸 Чаевые: +${tip} ₽`);
   }
 
@@ -526,8 +532,8 @@ export class Dialogue {
     }
     if (this.options.length) {
       this.optionsT -= dt;
-      if (this.auto && this.optionsT < 13.8) this.autoChoose();
-      else if (this.optionsT <= 0) this.options = [];
+      if (this.auto && !this.story && this.optionsT < 13.8) this.autoChoose();
+      else if (this.optionsT <= 0 && !this.story) this.options = [];
     }
     if (!this.name || this.done) return;
 

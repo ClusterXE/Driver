@@ -136,6 +136,9 @@ export class Special {
   private people: Person[] = [];
   private fireAt: Spot | null = null;
   over = false;
+  /** действие ЭМП: лучи пришельцев не работают */
+  private emp = 0;
+  private slow = 0;
 
   constructor(game: Game, id: SpecialId) {
     this.game = game;
@@ -432,11 +435,39 @@ export class Special {
     b.g.rotation.y = b.h;
   }
 
+  addTime(s: number) {
+    if (this.time !== null) this.time = Math.max(5, this.time + s);
+  }
+
+  /** спецприём водителя (клавиша V) */
+  ability() {
+    const pl = this.game.player;
+    const y = height(pl.x, pl.z) + 2;
+    this.puff(pl.x, y, pl.z, 0x93c5fd, 2, 0.6, 0, 26, 0.7);
+    if (this.def.id === "ghosts") {
+      for (const q of this.ghosts) if (this.dist(q) < 34) q.hp = Math.max(0.01, q.hp - 0.55);
+      if (this.monster && this.dist(this.monsterPos) < 60) this.hp = Math.max(1, this.hp - 9);
+    } else if (this.def.id === "aliens") this.emp = 6;
+    else if (this.def.id === "dino") {
+      this.hitCd = 5.5;
+      this.game.audio.play("roar");
+    } else if (this.stage === 1) {
+      this.slow = 6;
+      this.addTime(8);
+      this.game.audio.play("siren");
+    } else {
+      this.addTime(10);
+      this.game.audio.play("siren");
+    }
+  }
+
   // ---------- ход задания ----------
   update(dt: number) {
     if (this.over) return;
     this.t += dt;
     this.hitCd = Math.max(0, this.hitCd - dt);
+    this.emp = Math.max(0, this.emp - dt);
+    this.slow = Math.max(0, this.slow - dt);
     for (const p of [...this.puffs]) {
       p.life -= dt;
       p.m.position.y += p.rise * dt;
@@ -576,7 +607,8 @@ export class Special {
       const mother = this.stage === 2 && i === 0;
       u.g.position.set(u.x, height(u.x, u.z) + (mother ? 22 : 14), u.z);
       u.g.rotation.y += dt * 1.5;
-      if (!mother && this.dist(u) < 3.6) beamed = true;
+      u.g.children[u.g.children.length - 1].visible = this.emp <= 0;
+      if (!mother && this.emp <= 0 && this.dist(u) < 3.6) beamed = true;
     });
     this.speedMul = beamed ? 0.45 : 1.35;
     this.hover = beamed ? Math.min(2.2, this.hover + dt * 3) : Math.max(0, this.hover - dt * 4);
@@ -687,7 +719,7 @@ export class Special {
     const g = this.game;
     if (this.stage === 1) {
       const close = this.dist(this.bus!) < 12;
-      this.moveBus(dt, this.progress > 0.5 ? 6 : 10);
+      this.moveBus(dt, (this.slow > 0 ? 0.6 : 1) * (this.progress > 0.5 ? 6 : 10));
       this.progress = Math.max(0, Math.min(1, this.progress + (close ? dt / 6 : -dt / 20)));
       this.counter = close ? "Рядом! Держитесь…" : `До автобуса ${Math.round(this.dist(this.bus!))} м`;
       this.goalT -= dt;

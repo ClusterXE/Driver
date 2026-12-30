@@ -57,7 +57,7 @@ export default function Hud({ game, touch }: { game: Game; touch: boolean }) {
   const turns = game.control === "turns";
   return (
     <>
-      <div className="pointer-events-none absolute left-3 top-3 z-10 flex flex-col items-start gap-1.5 max-[1100px]:left-1/2 max-[1100px]:top-[200px] max-[1100px]:-translate-x-1/2 max-[1100px]:items-center [@media(max-height:560px)]:!left-2 [@media(max-height:560px)]:!top-2 [@media(max-height:560px)]:!translate-x-0 [@media(max-height:560px)]:!items-start [@media(max-height:560px)]:max-w-[220px]">
+      <div className="pointer-events-none absolute left-3 top-3 z-10 flex flex-col items-start gap-1.5 max-[930px]:left-1/2 max-[930px]:top-[250px] max-[930px]:-translate-x-1/2 max-[930px]:items-center [@media(max-height:560px)]:!left-2 [@media(max-height:560px)]:!top-2 [@media(max-height:560px)]:!translate-x-0 [@media(max-height:560px)]:!items-start [@media(max-height:560px)]:max-w-[220px]">
         {game.toasts.map((t) => (
           <div key={t.id} className="flex max-w-[260px] items-center gap-2 rounded-lg bg-[#10131a]/92 py-1.5 pl-2 pr-3 text-[12px] font-medium text-white shadow-lg ring-1 ring-white/10">
             <i className={`h-4 w-1 shrink-0 rounded-full ${t.tone === "good" ? "bg-emerald-400" : t.tone === "bad" ? "bg-rose-400" : "bg-blue-400"}`} />
@@ -68,7 +68,7 @@ export default function Hud({ game, touch }: { game: Game; touch: boolean }) {
 
       <Dashboard game={game} touch={touch} />
 
-      <div className={`absolute z-10 flex gap-1 text-white ${touch ? "right-1 top-1" : "left-[252px] bottom-3 [@media(max-height:560px)]:left-[180px]"}`}>
+      <div className={`absolute z-10 flex gap-1 text-white ${touch ? "right-1 top-1" : "left-[306px] bottom-3 [@media(max-height:560px)]:left-[214px]"}`}>
         <button onClick={(e) => { game.setShop(true); e.currentTarget.blur(); }} className="rounded-lg bg-[#10131a]/90 px-2.5 py-1.5 text-[11px] font-semibold ring-1 ring-white/10 hover:bg-white/15">🏪 B</button>
         <button onClick={(e) => { game.setControl(turns ? "full" : "turns"); e.currentTarget.blur(); }} title="Режим управления (T)" className="rounded-lg bg-[#10131a]/90 px-2.5 py-1.5 text-[11px] font-semibold ring-1 ring-white/10 hover:bg-white/15">{turns ? "Повороты" : "Руль"}</button>
         <button onClick={(e) => { game.togglePause(); e.currentTarget.blur(); }} title="Пауза (Esc)" className="rounded-lg bg-[#10131a]/90 px-2.5 py-1.5 text-[11px] ring-1 ring-white/10 hover:bg-white/15">⏸</button>

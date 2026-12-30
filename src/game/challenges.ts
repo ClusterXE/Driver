@@ -15,6 +15,8 @@ export interface ChallengeDef {
   reward: number;
   xp: number;
   color: number;
+  /** точки маршрута по порядку */
+  route?: [number, number][];
 }
 
 export const CHALLENGES: ChallengeDef[] = [
@@ -25,7 +27,22 @@ export const CHALLENGES: ChallengeDef[] = [
   { id: "cake", icon: "🎂", title: "Свадебный торт", desc: "Довезите торт без единого удара", at: [128, 120], time: 70, goal: 1, reward: 2000, xp: 85, color: 0xf9a8d4 },
   { id: "jumps", icon: "🚀", title: "Летающее такси", desc: "Пролетите сквозь 2 кольца на трамплинах", at: [272, 0], time: 120, goal: 2, reward: 2400, xp: 90, color: 0xa78bfa },
   { id: "village", icon: "🥛", title: "Молоко, пока не скисло", desc: "Из Берёзовки в аэропорт на время", at: [470, 80], time: 40, goal: 1, reward: 1800, xp: 80, color: 0x86efac },
+  { id: "roofstars", icon: "⭐", title: "Небесный сборщик", desc: "Соберите 8 звёзд на крышах (трамплин рядом)", at: [8, -68], time: 100, goal: 8, reward: 3200, xp: 110, color: 0xfde047 },
+  { id: "nearmiss", icon: "😎", title: "На волоске", desc: "10 раз пронеситесь впритирку к машинам без удара", at: [-120, 0], time: 90, goal: 10, reward: 2200, xp: 85, color: 0xf87171 },
+  { id: "nitro", icon: "🔥", title: "Пламенный мотор", desc: "Продержите нитро 7 секунд суммарно", at: [340, 36], time: 60, goal: 7, reward: 1500, xp: 60, color: 0xff7a1a },
+  { id: "zen", icon: "🧘", title: "Дзен-водитель", desc: "700 м без единой царапины и не быстрее 60 км/ч", at: [-176, -68], time: 90, goal: 700, reward: 1700, xp: 75, color: 0x34d399 },
+  { id: "slalom", icon: "🚧", title: "Слалом на Южной", desc: "Пройдите 10 ворот змейкой", at: [-226, 176], time: 45, goal: 10, reward: 1900, xp: 80, color: 0x38bdf8,
+    route: [[-205, 173], [-190, 179], [-175, 173], [-160, 179], [-145, 173], [-130, 179], [-115, 173], [-100, 179], [-85, 173], [-68, 176]] },
+  { id: "tour", icon: "🗺️", title: "Большой загородный тур", desc: "Пять достопримечательностей за один заезд", at: [210, 0], time: 110, goal: 5, reward: 3400, xp: 120, color: 0xc4b5fd,
+    route: [[262, 0], [420, 80], [540, 116], [618, 60], [486, 10]] },
+  { id: "parcels", icon: "📦", title: "Срочные посылки", desc: "5 доставок, каждая добавляет 12 секунд", at: [0, 56], time: 40, goal: 5, reward: 2600, xp: 100, color: 0xfbbf24 },
 ];
+
+export const MEDALS = ["", "🥉", "🥈", "🥇"];
+/** пороги медалей: доля потраченного времени */
+export const medalFor = (spent: number, limit: number) => (spent <= limit * 0.55 ? 3 : spent <= limit * 0.75 ? 2 : 1);
+/** «челлендж дня» платит вдвойне один раз */
+export const dailyOf = (day: number) => CHALLENGES[(day * 5 + 3) % CHALLENGES.length].id;
 
 const snap = (at: [number, number], name: string): Spot => {
   const pr = project({ x: at[0], z: at[1] });
@@ -55,6 +72,8 @@ export class Challenges {
   private game: Game;
   private marks = new THREE.Group();
   private target: THREE.Group | null = null;
+  private passed = new Map<object, number>();
+  private last = { x: 0, z: 0 };
   private t = 0;
 
   constructor(game: Game) {
@@ -97,6 +116,15 @@ export class Challenges {
     this.active = { def: c, left: c.time, value: 0, health: s.health, jumps: s.jumps, drift: this.game.driftScore };
     this.near = null;
     this.marks.visible = false;
+    this.passed.clear();
+    this.last = { x: this.game.player.x, z: this.game.player.z };
+    if (c.route) this.setTarget(snap(c.route[0], c.title));
+    if (c.id === "parcels") this.setTarget(this.nextSpot(this.game.player));
+    if (c.id === "roofstars") {
+      this.game.rooftops.refill();
+      this.active.jumps = this.game.rooftops.collected;
+      this.game.toast("Трамплин — во дворе к северу от вас", "info");
+    }
     if (c.id === "sprint" || c.id === "coins") this.setTarget(this.nextSpot(this.game.player));
     else if (c.id === "cake") this.setTarget(snap([-120, -68], "Свадебный зал"));
     else if (c.id === "village") this.setTarget(snap([560, 10], "Аэропорт «Южный»"));
@@ -121,12 +149,22 @@ export class Challenges {
       const spent = Math.round((c.time - a.left) * 10) / 10;
       const record = first || spent < g.save.records[c.id];
       if (record) g.save.records = { ...g.save.records, [c.id]: spent };
-      const sum = first ? c.reward : Math.round(c.reward * 0.4);
+      // посылки добавляют время, поэтому медаль считаем от полного запаса
+      const limit = c.id === "parcels" ? c.time + 48 : c.time;
+      const medal = medalFor(c.id === "parcels" ? limit - a.left : spent, limit);
+      const had = g.save.medals[c.id] ?? (first ? 0 : 1);
+      if (medal > had) g.save.medals = { ...g.save.medals, [c.id]: medal };
+      const daily = dailyOf(g.save.day) === c.id && g.save.dailyDone !== g.save.day;
+      if (daily) g.save.dailyDone = g.save.day;
+      const base = first ? c.reward : Math.round(c.reward * 0.4);
+      const upgrade = Math.round(c.reward * 0.4 * Math.max(0, medal - Math.max(1, had)));
+      const sum = (base + upgrade) * (daily ? 2 : 1);
       g.save.money += sum;
       g.gainXp(first ? c.xp : Math.round(c.xp * 0.4));
+      if (daily) g.toast("📅 Челлендж дня: награда ×2!", "good");
       g.stunts.burst(g.player.x, height(g.player.x, g.player.z) + 4, g.player.z, 200);
       g.audio.play("cash");
-      g.toast(`${c.icon} Пройдено за ${spent} с! +${sum} ₽${record && !first ? " · новый рекорд" : ""}`, "good");
+      g.toast(`${c.icon} ${MEDALS[medal]} Пройдено за ${spent} с! +${sum} ₽${record && !first ? " · новый рекорд" : ""}`, "good");
     } else {
       g.audio.play("bad");
       g.toast(`${c.icon} Челлендж провален${why ? `: ${why}` : ""}`, "bad");
@@ -158,7 +196,47 @@ export class Challenges {
     const c = a.def;
     if ((a.left -= dt) <= 0) return this.finish(false, "время вышло");
     const reached = !!this.goal && Math.hypot(pl.x - this.goal.x, pl.z - this.goal.z) < 9;
-    if (c.id === "sprint" || c.id === "coins") {
+    const step = Math.hypot(pl.x - this.last.x, pl.z - this.last.z);
+    this.last = { x: pl.x, z: pl.z };
+    if (c.route) {
+      const gate = c.id === "slalom" ? 4 : 11;
+      if (this.goal && Math.hypot(pl.x - this.goal.x, pl.z - this.goal.z) < gate) {
+        a.value++;
+        g.audio.play("cash");
+        if (a.value >= c.goal) return this.finish(true);
+        this.setTarget(snap(c.route[a.value], c.title));
+      }
+    } else if (c.id === "parcels") {
+      if (reached) {
+        a.value++;
+        a.left += 12;
+        g.audio.play("cash");
+        if (a.value >= c.goal) return this.finish(true);
+        this.setTarget(this.nextSpot(pl, 35, 80));
+      }
+    } else if (c.id === "roofstars") {
+      a.value = g.rooftops.collected - a.jumps;
+      if (a.value >= c.goal) return this.finish(true);
+    } else if (c.id === "nearmiss") {
+      if (g.save.health < a.health - 0.01) return this.finish(false, "задели машину");
+      for (const car of g.traffic.cars) {
+        const d = Math.hypot(car.x - pl.x, car.z - pl.z);
+        if (d > 2.3 && d < 4.6 && Math.abs(pl.speed) > 9 && (this.passed.get(car) ?? 0) < this.t) {
+          this.passed.set(car, this.t + 5);
+          a.value++;
+          g.audio.play("pop");
+        }
+      }
+      if (a.value >= c.goal) return this.finish(true);
+    } else if (c.id === "nitro") {
+      if (g.boosting) a.value += dt;
+      if (a.value >= c.goal) return this.finish(true);
+    } else if (c.id === "zen") {
+      if (g.save.health < a.health - 0.01) return this.finish(false, "медитация прервана ударом");
+      if (g.kmh <= 62) a.value += Math.min(step, 3);
+      else a.value = Math.max(0, a.value - step * 2);
+      if (a.value >= c.goal) return this.finish(true);
+    } else if (c.id === "sprint" || c.id === "coins") {
       if (reached) {
         a.value++;
         g.audio.play("cash");

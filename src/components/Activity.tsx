@@ -1,4 +1,5 @@
 // Челленджи, спецзадания, автошкола и выпуск новостей.
+import { dailyOf } from "../game/challenges";
 import type { Game } from "../game/engine";
 import { Btn, money } from "./ui";
 
@@ -10,8 +11,10 @@ export function ChallengePrompt({ game }: { game: Game }) {
       <div className="text-sm font-bold">{c.icon} {c.title}</div>
       <div className="mt-0.5 text-[11px] text-slate-400">{c.desc} · {c.time} с</div>
       <div className="text-[11px] text-amber-300">
+        {dailyOf(game.save.day) === c.id && game.save.dailyDone !== game.save.day && "📅 ×2 · "}
         {record === undefined ? `Награда ${money(c.reward)} · ${c.xp} опыта` : `Рекорд ${record} с · повтор ${money(Math.round(c.reward * 0.4))}`}
       </div>
+      <div className="text-[10px] text-slate-400">🥇 до {Math.round(c.time * 0.55)} с · 🥈 до {Math.round(c.time * 0.75)} с · 🥉 успеть</div>
       <Btn tone="accent" className="mt-2 w-full py-2" onClick={() => game.acceptChallenge()}>Взять челлендж (E)</Btn>
     </div>
   );
@@ -46,7 +49,7 @@ export function SchoolCard({ game }: { game: Game }) {
   const s = game.school!;
   const l = s.lesson;
   return (
-    <div className="absolute right-3 top-3 z-20 w-64 rounded-2xl bg-[#10131a]/96 p-3 text-white shadow-2xl ring-2 ring-amber-400/60 max-[1100px]:top-[175px] [@media(max-height:560px)]:!top-2 [@media(max-height:560px)]:w-52">
+    <div className="absolute right-3 top-3 z-20 w-64 rounded-2xl bg-[#10131a]/96 p-3 text-white shadow-2xl ring-2 ring-amber-400/60 max-[1100px]:top-[225px] [@media(max-height:560px)]:!top-2 [@media(max-height:560px)]:w-52">
       <div className="text-[10px] font-semibold uppercase tracking-widest text-amber-300">🎓 Автошкола · урок {s.step + 1} из {s.total}</div>
       <div className="mt-1 text-base font-bold">{s.wait > 0 ? "✅ Отлично!" : l.title}</div>
       <div className="text-[12px] leading-snug text-slate-300">{l.text}</div>

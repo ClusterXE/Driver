@@ -57,7 +57,7 @@ export default function Dashboard({ game, touch }: { game: Game; touch: boolean 
   const jams = Math.min(10, game.incidents.list.length + (game.incidents.intensity > 1.2 ? 3 : 0));
   return (
     <div
-      className={`absolute z-10 w-[236px] overflow-hidden rounded-2xl bg-[#10131a]/94 text-white shadow-2xl ring-1 ring-white/10 ${
+      className={`absolute z-10 w-[286px] max-w-[calc(100vw-16px)] overflow-hidden rounded-2xl bg-[#10131a]/94 text-white shadow-2xl ring-1 ring-white/10 ${
         touch ? "left-1 top-[190px] origin-top-left scale-75" : "bottom-3 left-3 [@media(max-height:560px)]:bottom-1 [@media(max-height:560px)]:left-1 [@media(max-height:560px)]:origin-bottom-left [@media(max-height:560px)]:scale-[.72]"
       }`}
     >

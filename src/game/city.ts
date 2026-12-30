@@ -2,12 +2,14 @@
 import * as THREE from "three";
 import { GROUND, NO_TEX, isKay, model } from "./assets";
 import { Builder, rgb, type RGB } from "./builder";
-import { World } from "./collision";
+import { World, type Obstacle } from "./collision";
 import {
   BOUNDS, CANAL, CANAL_BRIDGE_ROWS, COUNTRY, CROSSING_ROWS, EDGES, FOREST_A, NODES, POND, RAIL_X, RIVER, RIVER_BRIDGES,
   ROAD_HALF, WALK, X, YARDS, Z, cellRect, groundHeight, height, isWater, pointOn, rng, zoneOf, type V2, type Zone,
 } from "./map";
+import { createDensifier } from "./density";
 import { buildLandmarks, FERRIS } from "./landmarks";
+import { LAUNCH_LOT, buildRoofBlocks, isRoofCell } from "./rooftops";
 import { makeSpot, project, type Spot } from "./nav";
 
 export interface SignalVisuals {
@@ -44,6 +46,8 @@ export interface City {
   anchors: Anchor[];
   snowProps: THREE.Group;
   fountains: V2[];
+  /** держит двор с трамплином пустым, пока расставляется декор */
+  lotGuard: Obstacle;
   animate: (t: number, dt: number) => void;
 }
 
@@ -498,6 +502,13 @@ export function buildCity(): City {
     solidBox("mixedUse", -109, 30, H);
   }
 
+  // крыши занимают кварталы первыми; двор с трамплином оставляем пустым
+  buildRoofBlocks(b, world, footprints);
+  b.flat(LAUNCH_LOT.x0, LAUNCH_LOT.x1, LAUNCH_LOT.z0, LAUNCH_LOT.z1 + 1, 0.14, rgb(0xc3cad6), GROUND.concrete);
+  for (let z = -104; z < -78; z += 4) b.flat(16, 18, z, z + 2, 0.17, YELLOW);
+  const lotGuard = world.box(LAUNCH_LOT.x0, LAUNCH_LOT.x1, LAUNCH_LOT.z0, LAUNCH_LOT.z1);
+  const dense = createDensifier({ b, world, rand, ground: gh, free, footprints, prop, tree: (x, z) => tree(x, z) });
+
   // достопримечательности ставятся раньше домов, чтобы занять свои участки
   const animate = buildLandmarks({ extra, world, footprints, ground: gh, free });
 
@@ -551,8 +562,9 @@ export function buildCity(): City {
         } else s += 3;
       }
     });
+    dense.infill(zone, x0, x1, z0, z1);
     // внутренняя часть квартала
-    for (let n = 0; n < ((x1 - x0) * (z1 - z0)) / 70; n++) {
+    for (let n = 0; n < ((x1 - x0) * (z1 - z0)) / 28; n++) {
       const x = x0 + 2 + rand() * (x1 - x0 - 4);
       const z = z0 + 2 + rand() * (z1 - z0 - 4);
       if (zone === "industrial") {
@@ -601,6 +613,7 @@ export function buildCity(): City {
       const x1 = X[i + 1] - 8.6;
       const z0 = Z[j] + 8.6;
       const z1 = Z[j + 1] - 8.6;
+      if (isRoofCell(i, j)) continue;
       if (i === 5 && j >= 3) {
         // канал делит квартал
         fillRect(zone, x0, CANAL.x0 - 4, z0, z1);
@@ -610,6 +623,7 @@ export function buildCity(): City {
         fillRect(zone, RAIL_X + 5, x1, z0, z1);
       } else fillRect(zone, x0, x1, z0, z1);
     }
+  dense.sidewalks();
   // водонапорные башни
   for (const [x, z] of [[-105, -96], [-78, 90]]) if (prop("watertower", x, z, 0, 2.4)) footprints.push({ x0: x - 3, x1: x + 3, z0: z - 3, z1: z + 3, tone: 1 });
 
@@ -831,7 +845,7 @@ export function buildCity(): City {
 
   const group = b.build();
   group.add(extra);
-  return { group, world, signals: { lamps, strips: stripMesh, info }, barriers, lampPool, footprints, crosswalks, anchors, snowProps, fountains, animate };
+  return { group, world, signals: { lamps, strips: stripMesh, info }, barriers, lampPool, footprints, crosswalks, anchors, snowProps, fountains, lotGuard, animate };
 }
 
 function glowTexture() {
