@@ -59,6 +59,18 @@ export const STATION: Spot = (() => {
 })();
 export const STATION_PAD = { x0: 9, x1: 47, z0: 28, z1: Z[4] };
 
+// Гараж: въезд с северной стороны той же улицы, на площади
+export const GARAGE: Spot = (() => {
+  const pr = project({ x: -47, z: Z[4] });
+  const s = makeSpot(pr.edge, pr.s);
+  s.side = -1;
+  s.x = -47;
+  s.z = Z[4] - 3.6;
+  s.name = "Гараж «Driver»";
+  return s;
+})();
+export const GARAGE_PAD = { x0: -53, x1: -41, z0: 39, z1: 48 };
+
 const PAINT = rgb(0xe9e7df);
 const YELLOW = rgb(0xf2b72c);
 const STONE = rgb(0xb8b2a6);
@@ -397,6 +409,7 @@ export function buildCity(): City {
     return true;
   };
   const prop = (name: string, x: number, z: number, rot = 0, r = 0.4, scale = 1) => {
+    if (x > -56 && x < -38 && z > 34 && z < 50) return false;
     if (near(x, z, 5.6) || isWater(x, z) || nearPath(x, z, 3.2)) return false;
     if (r > 0 && world.overlaps(x - r, x + r, z - r, z + r)) return false;
     b.place(name, x, gh(x, z) + 0.12, z, rot, scale);
@@ -435,6 +448,21 @@ export function buildCity(): City {
     footprints.push({ x0: cx - 10, x1: cx + 10, z0: cz - 5, z1: cz + 5, tone: 2 });
   }
 
+  // гараж: открытые ворота смотрят на улицу
+  {
+    const cx = -47;
+    b.flat(GARAGE_PAD.x0 - 1, GARAGE_PAD.x1 + 1, 34, Z[4] - 7.9, 0.15, [0.7, 0.72, 0.78], GROUND.concrete);
+    for (const dx of [-7, 7]) b.box(cx + dx, 0, 40, 0.8, 5.2, 9, rgb(0x334155));
+    b.box(cx, 0, 35.8, 14.8, 5.2, 0.8, rgb(0x334155));
+    b.box(cx, 5.2, 40, 15.6, 0.6, 9.8, rgb(0xf59e0b));
+    b.box(cx, 5.8, 40, 8, 1.4, 0.5, rgb(0x1f2937));
+    for (let x = -3; x <= 3; x += 1.5) b.box(cx + x, 6.1, 40.3, 0.8, 0.8, 0.1, rgb(x % 3 ? 0xfacc15 : 0xf8fafc));
+    for (let x = -5; x <= 5; x += 2) b.box(cx + x, 0.16, 46.5, 1, 0.03, 0.4, YELLOW);
+    world.box(cx - 7.5, cx - 6.5, 35.5, 44.5);
+    world.box(cx + 6.5, cx + 7.5, 35.5, 44.5);
+    world.box(cx - 7.5, cx + 7.5, 35.3, 36.3);
+    footprints.push({ x0: cx - 8, x1: cx + 8, z0: 35, z1: 48, tone: 2 });
+  }
   // площадь с фонтаном
   const fountain = (x: number, z: number, r: number) => {
     for (let k = 0; k < 14; k++) {
@@ -676,7 +704,9 @@ export function buildCity(): City {
       const p = pointOn(e, s);
       const x = p.x - p.dz * side * 6.9;
       const z = p.z + p.dx * side * 6.9;
-      if (Math.abs(x - RAIL_X) < 9 || isWater(x, z)) continue;
+      // у ворот гаража тротуар пустой
+      const gate = (px: number, pz: number) => px > GARAGE_PAD.x0 - 2 && px < GARAGE_PAD.x1 + 2 && pz > 44 && pz < Z[4];
+      if (Math.abs(x - RAIL_X) < 9 || isWater(x, z) || gate(x, z)) continue;
       const rot = alongX ? (side > 0 ? Math.PI : 0) : side > 0 ? -H : H;
       const zone = zoneAt(x, z);
       const classic = zone === "oldtown" || zone === "plaza" || zone === "suburb" || zone === "park";
@@ -688,7 +718,7 @@ export function buildCity(): City {
       const q = pointOn(e, s + 8);
       const qx = q.x - q.dz * side * 6.8;
       const qz = q.z + q.dx * side * 6.8;
-      if (rand() < 0.45 && !isWater(qx, qz) && !riverDeck(qx, qz) && !canalDeck(qx, qz) && Math.abs(qx - RAIL_X) > 9) {
+      if (rand() < 0.45 && !gate(qx, qz) && !isWater(qx, qz) && !riverDeck(qx, qz) && !canalDeck(qx, qz) && Math.abs(qx - RAIL_X) > 9) {
         const item = pick(["hydrant", "trashCan", "mailbox", "bushRound", "stationBench", "birch"]);
         b.place(item, qx, height(qx, qz) + 0.14, qz, rot, item === "birch" ? 0.65 : 1);
         world.circle(qx, qz, 0.35);

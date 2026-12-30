@@ -77,7 +77,7 @@ export class Traffic {
     this.barriers = barriers;
     scene.add(this.group, this.train);
     const models = ["car_sedan", "car_hatchback", "car_stationwagon", "compact", "car_sedan", "van", "car_hatchback", "car_police", "compact"];
-    for (let k = 0; k < 30; k++) this.addCar(models[k % models.length], false);
+    for (let k = 0; k < 46; k++) this.addCar(models[k % models.length], false);
     this.buildTrain();
     this.buildWaterLife();
   }

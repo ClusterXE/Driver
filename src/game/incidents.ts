@@ -123,6 +123,10 @@ function animalMesh(kind: Animal["kind"]) {
 
 export class Incidents {
   list: Incident[] = [];
+  /** час пик и непогода учащают пробки и аварии */
+  intensity = 1;
+  /** во время школы и заданий новых происшествий нет */
+  calm = false;
   private animals: Animal[] = [];
   private flyers: Flyer[] = [];
   private group = new THREE.Group();
@@ -195,7 +199,7 @@ export class Incidents {
       // чаще всего — там, где игрок это увидит
       if (d < 55 || (k < 35 && d > 150)) continue;
       if (Math.abs(p.x - RAIL_X) < 36 || (p.z > RIVER.z0 - 8 && p.z < RIVER.z1 + 8)) continue;
-      if (this.list.some((i) => Math.hypot(i.x - p.x, i.z - p.z) < 60)) continue;
+      if (this.list.some((i) => Math.hypot(i.x - p.x, i.z - p.z) < 48)) continue;
       found = { edge: e.id, dir: Math.random() < 0.5 ? 1 : -1, x: p.x, z: p.z, dx: p.dx, dz: p.dz, len: e.len, where: e.name };
     }
     if (!found) return null;
@@ -241,7 +245,7 @@ export class Incidents {
 
     switch (inc.type) {
       case "jam":
-        queue(inc.dir, 9, len / 2 + inc.half - 2);
+        queue(inc.dir, 11, len / 2 + inc.half - 2);
         break;
       case "crash": {
         car("car_sedan", 0.3, 1.6, 0.9);
@@ -425,11 +429,12 @@ export class Incidents {
     },
   ) {
     this.time = time;
-    this.spawnT -= dt;
+    if (!this.calm) this.spawnT -= dt;
     if (this.spawnT <= 0) {
-      this.spawnT = rnd(11, 19);
-      if (this.list.length < 5) {
-        const i = this.spawn(player, avoid);
+      this.spawnT = rnd(8, 14) / this.intensity;
+      if (this.list.length < Math.round(4 + this.intensity * 2)) {
+        const rush: IncidentType[] = ["jam", "jam", "jam", "crash", "crash", "pileup"];
+        const i = this.spawn(player, avoid, this.intensity > 1.2 && Math.random() < 0.7 ? pick(rush) : undefined);
         if (i) on.incident(i);
       }
     }
@@ -440,9 +445,9 @@ export class Incidents {
     }
 
     this.surpriseT -= dt;
-    if (this.surpriseT <= 0 && Math.abs(player.speed) > 4) {
+    if (!this.calm && this.surpriseT <= 0 && Math.abs(player.speed) > 4) {
       const s = this.surprise(player);
-      this.surpriseT = s ? rnd(24, 45) : 2;
+      this.surpriseT = s ? rnd(18, 34) : 2;
       if (s) on.surprise(s);
     }
 

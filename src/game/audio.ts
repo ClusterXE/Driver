@@ -1,6 +1,5 @@
 // Радио и звуки.
-// «Cozy FM» играет треки из src/assets/radio/ (пак Cozy Tunes), остальные станции
-// синтезируются WebAudio. Свои файлы можно загрузить прямо в приложении радио.
+// Радио играет только треки Cozy (src/assets/radio/): каждая станция — своя подборка.
 
 const bundled = import.meta.glob("../assets/radio/*.{mp3,ogg,m4a,wav}", {
   eager: true,
@@ -8,23 +7,15 @@ const bundled = import.meta.glob("../assets/radio/*.{mp3,ogg,m4a,wav}", {
   import: "default",
 }) as Record<string, string>;
 
-interface Station {
-  id: string;
-  name: string;
-  freq: string;
-  bpm: number;
-  chords: number[][];
-  style: "lofi" | "synth" | "retro" | "jazz";
-}
+const TRACKS = Object.entries(bundled).map(([path, url]) => ({ name: path.split("/").pop()!.replace(/\.\w+$/, ""), url }));
+const playlist = (...names: string[]) => names.flatMap((n) => TRACKS.filter((t) => t.name === n));
+const STATIONS = [
+  { name: "Cozy FM", freq: "92.4", files: [...TRACKS].sort(() => Math.random() - 0.5) },
+  { name: "Cozy Утро", freq: "95.1", files: playlist("Wildflowers By The River", "Ducks In A Pond", "Sheep", "Pineapple Under The Sea") },
+  { name: "Cozy Вечер", freq: "99.8", files: playlist("Evening Harmony", "Floating Dream", "What Clouds Are Made Of", "Fabric Of Life") },
+  { name: "Cozy Дрёма", freq: "104.5", files: playlist("Floating Dream", "What Clouds Are Made Of", "Sheep") },
+].filter((s) => s.files.length);
 
-const SYNTH_STATIONS: Station[] = [
-  { id: "lofi", name: "Lo-Fi Двор", freq: "88.3", bpm: 76, style: "lofi", chords: [[57, 60, 64, 67], [53, 57, 60, 64], [48, 52, 55, 59], [55, 59, 62, 65]] },
-  { id: "synth", name: "Неон FM", freq: "96.0", bpm: 108, style: "synth", chords: [[57, 60, 64], [53, 57, 60], [60, 64, 67], [55, 59, 62]] },
-  { id: "retro", name: "Ретро Бит", freq: "101.7", bpm: 122, style: "retro", chords: [[60, 64, 67], [57, 60, 64], [62, 65, 69], [55, 59, 62]] },
-  { id: "jazz", name: "Ночной Джаз", freq: "104.5", bpm: 92, style: "jazz", chords: [[50, 53, 57, 60], [55, 59, 62, 65], [48, 52, 55, 59], [57, 61, 64, 67]] },
-];
-
-const hz = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
 
 export class GameAudio {
   ctx: AudioContext | null = null;
@@ -35,15 +26,9 @@ export class GameAudio {
   private engineGain!: GainNode;
   private rainGain!: GainNode;
   private noise!: AudioBuffer;
-  private timer = 0;
-  private step = 0;
-  private nextTime = 0;
   private player = typeof Audio !== "undefined" ? new Audio() : null;
-  private cozy = Object.entries(bundled)
-    .map(([path, url]) => ({ name: path.split("/").pop()!.replace(/\.\w+$/, ""), url }))
-    .sort(() => Math.random() - 0.5);
-  private mine: { name: string; url: string }[] = [];
   private track = 0;
+  private ducked = false;
 
   station = 0;
   playing = false;
@@ -52,24 +37,22 @@ export class GameAudio {
   /** увеличивается при каждом действии пассажира/водителя с радио */
   changes = 0;
 
-  private get list() {
-    const list: { name: string; freq: string; files?: { name: string; url: string }[]; synth?: Station }[] = [];
-    if (this.cozy.length) list.push({ name: "Cozy FM", freq: "92.4", files: this.cozy });
-    for (const s of SYNTH_STATIONS) list.push({ name: s.name, freq: s.freq, synth: s });
-    if (this.mine.length) list.push({ name: "Моё радио", freq: "MP3", files: this.mine });
-    return list;
-  }
-
   get stations() {
-    return this.list;
+    return STATIONS;
   }
 
   get hasTracks() {
-    return !!this.list[this.station]?.files;
+    return !!STATIONS[this.station];
   }
 
   get nowPlaying() {
-    return this.list[this.station]?.files?.[this.track]?.name ?? "прямой эфир";
+    return STATIONS[this.station]?.files[this.track]?.name ?? "тишина";
+  }
+
+  /** приглушить музыку, пока кто-то говорит */
+  duck(on: boolean) {
+    this.ducked = on;
+    if (this.player) this.player.volume = this.volume * (on ? 0.25 : 1);
   }
 
   init() {
@@ -115,11 +98,9 @@ export class GameAudio {
     rain.start();
 
     if (this.player) this.player.onended = () => this.nextTrack();
-    this.timer = window.setInterval(() => this.schedule(), 60);
   }
 
   dispose() {
-    clearInterval(this.timer);
     this.player?.pause();
     void this.ctx?.close();
     this.ctx = null;
@@ -134,7 +115,7 @@ export class GameAudio {
   setVolume(v: number) {
     this.volume = v;
     if (this.ctx) this.music.gain.value = v * 0.5;
-    if (this.player) this.player.volume = v;
+    if (this.player) this.player.volume = v * (this.ducked ? 0.25 : 1);
   }
 
   toggle() {
@@ -144,31 +125,19 @@ export class GameAudio {
   }
 
   tune(i: number) {
-    const next = (i + this.stations.length) % this.stations.length;
+    const next = (i + STATIONS.length) % STATIONS.length;
     if (next !== this.station) {
       this.track = 0;
       this.player?.removeAttribute("src");
     }
     this.station = next;
     this.playing = true;
-    this.step = 0;
     this.changes++;
     this.apply();
   }
 
-  addFiles(list: FileList) {
-    const start = this.mine.length;
-    for (const f of Array.from(list)) this.mine.push({ name: f.name.replace(/\.\w+$/, ""), url: URL.createObjectURL(f) });
-    if (this.mine.length > start) {
-      this.tune(this.stations.length - 1);
-      this.track = start;
-      this.player?.removeAttribute("src");
-      this.apply();
-    }
-  }
-
   nextTrack() {
-    const files = this.list[this.station]?.files;
+    const files = STATIONS[this.station]?.files;
     if (!files || !this.player) return;
     this.track = (this.track + 1) % files.length;
     this.player.removeAttribute("src");
@@ -177,14 +146,13 @@ export class GameAudio {
 
   private apply() {
     if (!this.player) return;
-    const files = this.list[this.station]?.files;
+    const files = STATIONS[this.station]?.files;
     if (this.playing && files) {
       if (!this.player.getAttribute("src")) this.player.src = files[this.track].url;
-      this.player.volume = this.volume;
+      this.player.volume = this.volume * (this.ducked ? 0.25 : 1);
       this.player.muted = this.muted;
       void this.player.play().catch(() => {});
     } else this.player.pause();
-    if (this.ctx) this.nextTime = this.ctx.currentTime + 0.05;
   }
 
   private tone(freq: number, t: number, dur: number, type: OscillatorType, vol: number, dest: AudioNode, cutoff = 4000, attack = 0.01) {
@@ -219,63 +187,6 @@ export class GameAudio {
     s.stop(t + dur);
   }
 
-  private kick(t: number, vol: number) {
-    const ctx = this.ctx!;
-    const o = ctx.createOscillator();
-    const g = ctx.createGain();
-    o.frequency.setValueAtTime(130, t);
-    o.frequency.exponentialRampToValueAtTime(40, t + 0.15);
-    g.gain.setValueAtTime(vol, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
-    o.connect(g).connect(this.music);
-    o.start(t);
-    o.stop(t + 0.22);
-  }
-
-  private schedule() {
-    const ctx = this.ctx;
-    const st = this.list[this.station]?.synth;
-    if (!ctx || !this.playing || !st || ctx.state !== "running") return;
-    const len = 60 / st.bpm / 4; // шестнадцатая
-    if (this.nextTime < ctx.currentTime) this.nextTime = ctx.currentTime + 0.05;
-    while (this.nextTime < ctx.currentTime + 0.25) {
-      const s = this.step % 16;
-      const bar = Math.floor(this.step / 16);
-      const ch = st.chords[bar % st.chords.length];
-      const t = this.nextTime + (st.style === "lofi" || st.style === "jazz" ? (s % 4 === 2 ? len * 0.35 : 0) : 0);
-      const m = this.music;
-      if (st.style === "lofi") {
-        if (s === 0) ch.forEach((n, k) => this.tone(hz(n), t + k * 0.02, len * 15, "triangle", 0.11, m, 1400, 0.08));
-        if (s === 0 || s === 10) this.kick(t, 0.5);
-        if (s === 4 || s === 12) this.hit(t, 0.14, 0.18, 1500, m, "bandpass");
-        if (s % 2 === 0) this.hit(t, 0.03, 0.05, 7000, m);
-        if (s === 0 || s === 7) this.tone(hz(ch[0] - 24), t, len * 5, "sine", 0.3, m);
-        if (s % 4 === 2 && (bar * 7 + s) % 3 === 0) this.tone(hz(ch[(bar + s) % ch.length] + 12), t, len * 4, "sine", 0.1, m);
-      } else if (st.style === "synth") {
-        if (s % 4 === 0) this.kick(t, 0.55);
-        if (s % 2 === 0) this.tone(hz(ch[0] - 24 + (s % 4 === 2 ? 12 : 0)), t, len * 1.8, "sawtooth", 0.14, m, 700);
-        this.tone(hz(ch[s % ch.length] + 12), t, len * 1.4, "square", 0.035, m, 2600);
-        if (s === 4 || s === 12) this.hit(t, 0.18, 0.2, 1200, m, "bandpass");
-        if (s === 0) ch.forEach((n) => this.tone(hz(n), t, len * 16, "sawtooth", 0.025, m, 1200, 0.3));
-      } else if (st.style === "retro") {
-        if (s % 4 === 0) this.kick(t, 0.5);
-        if (s % 4 === 2) this.hit(t, 0.08, 0.1, 6000, m);
-        if (s % 4 === 2) ch.forEach((n) => this.tone(hz(n + 12), t, len * 1.2, "square", 0.035, m, 3000));
-        if (s % 2 === 0) this.tone(hz(ch[[0, 0, 2, 0, 1, 0, 2, 1][s / 2]] - 12), t, len * 1.5, "triangle", 0.22, m);
-        const mel = [0, -1, 2, -1, 1, 2, -1, 0, 2, -1, -1, 1, 0, -1, 1, -1][s];
-        if (mel >= 0 && bar % 4 >= 2) this.tone(hz(ch[mel] + 24), t, len * 1.6, "square", 0.04, m);
-      } else {
-        const walk = [0, 1, 2, 3];
-        if (s % 4 === 0) this.tone(hz(ch[walk[s / 4]] - 12), t, len * 3.6, "triangle", 0.28, m, 900);
-        if (s % 4 === 0 || s % 8 === 6) this.hit(t, 0.12, 0.05, 8000, m);
-        if (s === 2 || s === 9) ch.forEach((n) => this.tone(hz(n + 12), t, len * 4, "sine", 0.06, m));
-        if (s % 2 === 0 && Math.random() < 0.35) this.tone(hz(ch[Math.floor(Math.random() * 4)] + 24), t, len * 2.5, "sine", 0.08, m, 3000, 0.03);
-      }
-      this.step++;
-      this.nextTime += len;
-    }
-  }
-
   update(speed: number, throttle: number, rain: number) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
@@ -290,7 +201,7 @@ export class GameAudio {
     this.rainGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
   }
 
-  play(kind: "order" | "horn" | "crash" | "cash" | "bad" | "door" | "thunder" | "train" | "msg" | "pop" | "shot" | "siren" | "nitro") {
+  play(kind: "order" | "horn" | "crash" | "cash" | "bad" | "door" | "thunder" | "train" | "msg" | "pop" | "shot" | "siren" | "nitro" | "boom" | "zap" | "level" | "roar" | "news") {
     const ctx = this.ctx;
     if (!ctx) return;
     const t = ctx.currentTime;
@@ -308,5 +219,13 @@ export class GameAudio {
     if (kind === "shot") this.hit(t, 0.07, 0.25, 1200, s);
     if (kind === "siren") [660, 880, 660, 880].forEach((f, i) => this.tone(f, t + i * 0.28, 0.28, "square", 0.035, s, 1600));
     if (kind === "nitro") this.hit(t, 0.7, 0.35, 700, s);
+    if (kind === "boom") {
+      this.hit(t, 1.1, 0.7, 260, s, "lowpass");
+      this.tone(52, t, 0.7, "sine", 0.4, s);
+    }
+    if (kind === "zap") for (let i = 0; i < 5; i++) this.tone(700 + Math.random() * 1400, t + i * 0.04, 0.07, "sawtooth", 0.035, s, 3000);
+    if (kind === "level") [523, 659, 784, 1047, 1319].forEach((f, i) => this.tone(f, t + i * 0.09, 0.45, "triangle", 0.16, s));
+    if (kind === "roar") [58, 87, 63].forEach((f, i) => this.tone(f, t + i * 0.18, 1.4, "sawtooth", 0.16, s, 500, 0.2));
+    if (kind === "news") [784, 784, 784, 1175].forEach((f, i) => this.tone(f, t + i * 0.16, i === 3 ? 0.7 : 0.14, "square", 0.06, s, 2500));
   }
 }

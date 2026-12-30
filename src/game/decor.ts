@@ -104,7 +104,7 @@ const ADS: [string, string, string, string][] = [
 
 export interface Decor {
   group: THREE.Group;
-  animate: (t: number, night: number) => void;
+  animate: (t: number, night: number, focus?: { x: number; z: number }) => void;
 }
 
 export function buildDecor(city: City, crowd: Crowd): Decor {

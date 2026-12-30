@@ -32,7 +32,7 @@ export interface Person {
   free?: boolean;
 }
 
-const MAX = 460;
+const MAX = 800;
 const SKIN = [0xf1c7a3, 0xd9a07a, 0xa9714b, 0xffdbb8];
 export const CLOTHES = [0x3b82f6, 0xec4899, 0x10b981, 0x8b5cf6, 0xf97316, 0x64748b, 0xef4444, 0x14b8a6, 0xeab308, 0xe2e8f0, 0x1f2937];
 const pickColor = () => CLOTHES[Math.floor(Math.random() * CLOTHES.length)];

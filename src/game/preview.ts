@@ -198,6 +198,57 @@ function build(kind: string, level: number, spin: ((t: number) => void)[]): THRE
       }
       box(g, 0x1f2937, 0, level * 1.1 + 0.4, 0, 1.4, 0.5, 0.3);
       break;
+    case "sign":
+      box(g, 0xfacc15, 0, 0.5, 0, 2.6, 0.4, 1.6);
+      box(g, 0x1f2937, 0, 1.2, 0, 1.4 + level * 0.4, 0.8 + level * 0.12, 0.7);
+      for (let k = 0; k < level + 2; k++) box(g, k % 2 ? 0x1f2937 : 0xfacc15, -0.75 + k * 0.38, 1.2, 0.37, 0.36, 0.36, 0.04);
+      break;
+    case "interior":
+      for (const s of [-0.75, 0.75]) {
+        const c = [0x78350f, 0x57534e, 0x7f1d1d][level - 1];
+        box(g, c, s, 0.6, 0.2, 1.2, 0.45, 1.3);
+        box(g, c, s, 1.6, -0.4, 1.2, 1.8, 0.4);
+        box(g, c, s, 2.75, -0.4, 0.7, 0.45, 0.35);
+      }
+      for (let k = 0; k < level; k++) cyl(g, 0x38bdf8, -0.15 + k * 0.15, 0.9, 0.6, 0.07, 0.4);
+      break;
+    case "charge":
+      for (let k = 0; k < level; k++) {
+        const x = (k - (level - 1) / 2) * 1.3;
+        box(g, 0xf8fafc, x, 1.1, 0, 0.75, 2.2, 0.5);
+        box(g, 0x22c55e, x, 1.65, 0.27, 0.5, 0.45, 0.04);
+        mesh(g, new THREE.TorusGeometry(0.3, 0.05, 8, 16, Math.PI * 1.4), 0x1f2937, x + 0.45, 0.9, 0.1);
+        box(g, 0x16a34a, x, 2.28, 0, 0.85, 0.16, 0.6);
+      }
+      box(g, 0x64748b, 0, 0.04, 0.2, 4.2, 0.08, 1.8);
+      break;
+    case "rent":
+      box(g, 0x475569, 0, 0.05, 0, 4.4, 0.1, 3.2);
+      for (let k = 0; k < level; k++) {
+        const x = (k - (level - 1) / 2) * 1.4;
+        const c = [0xef4444, 0x3b82f6, 0x22c55e][k];
+        box(g, c, x, 0.55, 0.2, 1, 0.45, 2.1);
+        box(g, 0xbae6fd, x, 0.95, 0.05, 0.85, 0.4, 1.1);
+      }
+      box(g, 0x64748b, -1.9, 1.3, -1.3, 0.12, 2.5, 0.12);
+      box(g, 0xfacc15, -1.9, 2.6, -1.3, 1.2, 0.7, 0.15);
+      break;
+    case "school":
+      box(g, 0x1d4ed8, 0, 0.7, -0.6, 3, 1.4, 1.2);
+      mesh(g, new THREE.ConeGeometry(2.2, 0.9, 4), 0xdc2626, 0, 1.85, -0.6).rotation.y = Math.PI / 4;
+      box(g, 0xfef3c7, 0, 0.45, 0.02, 0.6, 0.9, 0.05);
+      for (let k = 0; k < level + 1; k++) mesh(g, new THREE.ConeGeometry(0.28, 0.75, 10), 0xf97316, -1.2 + k * 0.8, 0.4, 1.1);
+      break;
+    case "radio": {
+      box(g, 0x334155, 0, 0.6, 0, 2.6, 1.2, 1.4);
+      cyl(g, 0x94a3b8, 0, 1.2 + 0.5 * level, 0, 0.08, level + 0.4);
+      for (let k = 0; k < level; k++) {
+        const ring = mesh(g, new THREE.TorusGeometry(0.4 + k * 0.32, 0.05, 8, 24), 0xfbbf24, 0, 1.4 + level, 0);
+        spin.push((t) => ring.scale.setScalar(1 + Math.sin(t * 4 - k) * 0.12));
+      }
+      for (const s of [-0.7, 0.7]) cyl(g, 0xf59e0b, s, 0.6, 0.72, 0.35, 0.06).rotation.x = Math.PI / 2;
+      break;
+    }
     default: // водитель
       box(g, 0x2563eb, 0, 1.3, 0, 1, 1.2, 0.6);
       mesh(g, new THREE.IcosahedronGeometry(0.45, 1), 0xf1c7a3, 0, 2.35, 0);

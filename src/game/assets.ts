@@ -5,6 +5,7 @@ import * as THREE from "three";
 import kayRaw from "../assets/models.json";
 import atlasUrl from "../assets/citybits_texture.png";
 import cvRaw from "../assets/cityvale.json";
+import natureRaw from "../assets/nature.json";
 import texUrl from "../assets/textures.webp";
 
 export interface Model {
@@ -132,6 +133,44 @@ function loadKay(atlas: ImageData) {
   }
 }
 
+interface NatPart {
+  p: string;
+  i: string;
+  m: string;
+  c: number[][];
+}
+/** Природа Quaternius: индексы + цвет на треугольник, нормали плоские */
+function loadNature() {
+  for (const [name, r] of Object.entries(natureRaw as unknown as Record<string, NatPart>)) {
+    const P = new Int16Array(buf(r.p));
+    const I = new Uint16Array(buf(r.i));
+    const M = new Uint8Array(buf(r.m));
+    const n = I.length;
+    const pos = new Float32Array(n * 3);
+    const nrm = new Float32Array(n * 3);
+    const col = new Float32Array(n * 3);
+    for (let k = 0; k < n; k++) {
+      for (let c = 0; c < 3; c++) pos[k * 3 + c] = P[I[k] * 3 + c] / 1000;
+      col.set(r.c[M[Math.floor(k / 3)]], k * 3);
+    }
+    const a = new THREE.Vector3();
+    const b = new THREE.Vector3();
+    const c = new THREE.Vector3();
+    for (let t = 0; t < n; t += 3) {
+      a.fromArray(pos, t * 3);
+      b.fromArray(pos, t * 3 + 3).sub(a);
+      c.fromArray(pos, t * 3 + 6).sub(a);
+      b.cross(c).normalize();
+      for (let k = 0; k < 3; k++) b.toArray(nrm, (t + k) * 3);
+    }
+    const idx = n > 65535 ? new Uint32Array(n) : new Uint16Array(n);
+    for (let k = 0; k < n; k++) idx[k] = k;
+    const geo = geometry(pos, nrm, col, new Float32Array(n * 2), new Float32Array(n).fill(NO_TEX), idx);
+    geo.computeBoundingBox();
+    models.set("nat_" + name, { solid: geo, box: geo.boundingBox!.clone() });
+  }
+}
+
 function loadCityVale() {
   const raw = (cvRaw as unknown as { models: Record<string, Record<string, CvPart>> }).models;
   for (const [name, m] of Object.entries(raw)) {
@@ -200,6 +239,7 @@ export async function loadAssets(): Promise<void> {
   const [atlas, strip] = await Promise.all([image(atlasUrl), image(texUrl)]);
   loadKay(pixels(atlas));
   loadCityVale();
+  loadNature();
   const data = pixels(strip);
   const size = cvRaw.tex;
   const tex = new THREE.DataArrayTexture(new Uint8Array(data.data.buffer), size, size, cvRaw.layers);
@@ -337,6 +377,7 @@ export function buildCar(name: string, material: THREE.Material): CarMesh {
   group.add(body);
   const wheels: THREE.Object3D[] = [];
   const front: THREE.Object3D[] = [];
+  if (name.startsWith("x_")) return buildCustom(name, group, body);
   const list = parts.get(name);
   if (!list) {
     // машины CityVale: в метрах, вытянуты вдоль X
@@ -368,6 +409,111 @@ export function buildCar(name: string, material: THREE.Material): CarMesh {
       wheels.push(mesh);
       if (part.name.includes("front")) front.push(pivot);
     } else body.add(mesh);
+  }
+  return { group, body, wheels, front };
+}
+
+const paint = new Map<number, THREE.MeshLambertMaterial>();
+const lam = (c: number) => paint.get(c) ?? paint.set(c, new THREE.MeshLambertMaterial({ color: c })).get(c)!;
+
+/** Уникальные машины гаража: собираются из простых форм, перед смотрит в +Z */
+function buildCustom(name: string, group: THREE.Group, body: THREE.Group): CarMesh {
+  const wheels: THREE.Object3D[] = [];
+  const front: THREE.Object3D[] = [];
+  const box = (c: number, x: number, y: number, z: number, sx: number, sy: number, sz: number, m?: THREE.Material) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m ?? lam(c));
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    body.add(mesh);
+    return mesh;
+  };
+  const glass = 0x33475b;
+  const wheel = (x: number, z: number, r: number, w: number) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(x, r, z);
+    const spin = new THREE.Group();
+    const tyre = new THREE.Mesh(new THREE.CylinderGeometry(r, r, w, 16).rotateZ(Math.PI / 2), lam(0x14161b));
+    const hub = new THREE.Mesh(new THREE.BoxGeometry(w + 0.04, r, r * 0.3), lam(0xcbd5e1));
+    tyre.castShadow = true;
+    spin.add(tyre, hub);
+    pivot.add(spin);
+    group.add(pivot);
+    wheels.push(spin);
+    if (z > 0) front.push(pivot);
+  };
+  const axles = (x: number, zf: number, zr: number, r: number, w = 0.36) => {
+    for (const sx of [-x, x]) {
+      wheel(sx, zf, r, w);
+      wheel(sx, zr, r, w);
+    }
+  };
+  const checker = (y: number, z: number) => {
+    box(0xffd23b, 0, y, z, 0.9, 0.24, 0.34, new THREE.MeshBasicMaterial({ color: 0xffd23b }));
+    for (let i = -2; i <= 2; i += 2) box(0x14161b, i * 0.16, y, z, 0.16, 0.12, 0.36);
+  };
+  if (name === "x_sport") {
+    box(0xdc2626, 0, 0.62, 0, 2.05, 0.45, 4.2);
+    box(0xdc2626, 0, 0.9, 1.35, 1.9, 0.18, 1.3);
+    box(glass, 0, 1.08, -0.3, 1.6, 0.42, 1.7);
+    box(0xdc2626, 0, 1.33, -0.45, 1.55, 0.1, 1.1);
+    box(0xf8fafc, 0, 0.855, 0.3, 0.4, 0.02, 3.6);
+    box(0x14161b, 0, 1.25, -2, 2.1, 0.1, 0.45);
+    for (const x of [-0.7, 0.7]) box(0x14161b, x, 1.02, -2, 0.1, 0.4, 0.2);
+    checker(1.5, -0.45);
+    axles(1, 1.35, -1.35, 0.42, 0.45);
+  } else if (name === "x_limo") {
+    box(0x111318, 0, 0.75, 0, 1.95, 0.6, 6.2);
+    box(glass, 0, 1.33, -0.35, 1.78, 0.55, 4);
+    box(0x111318, 0, 1.68, -0.35, 1.84, 0.16, 4.1);
+    for (const z of [-1.7, -0.6, 0.5]) box(0x111318, 0, 1.33, z, 1.82, 0.56, 0.16);
+    box(0xd4af37, 0, 0.62, 0, 2, 0.08, 6.24);
+    checker(1.88, 0);
+    axles(0.95, 2.2, -2.2, 0.42);
+  } else if (name === "x_monster") {
+    box(0x7c3aed, 0, 2, 0, 2.2, 0.7, 4);
+    box(glass, 0, 2.65, -0.4, 1.95, 0.6, 1.9);
+    box(0x7c3aed, 0, 3.02, -0.4, 2, 0.14, 2);
+    box(0x22c55e, 0, 2.05, 0, 2.24, 0.18, 4.04);
+    box(0x334155, 0, 1.4, 0, 1.2, 0.35, 3.4);
+    for (const x of [-0.6, 0.6]) box(0xcbd5e1, x, 3.0, -1.75, 0.18, 1.1, 0.18);
+    checker(3.22, -0.4);
+    axles(1.4, 1.5, -1.5, 0.95, 0.8);
+  } else if (name === "x_retro") {
+    box(0x5eead4, 0, 0.8, 0, 1.9, 0.6, 3.7);
+    box(0xfef3c7, 0, 0.75, 1.7, 1.2, 0.5, 0.55);
+    box(glass, 0, 1.38, -0.35, 1.7, 0.6, 1.9);
+    box(0xfef3c7, 0, 1.78, -0.35, 1.75, 0.22, 1.9);
+    box(0xfef3c7, 0, 1.94, -0.35, 1.4, 0.14, 1.5);
+    for (const x of [-0.95, 0.95]) for (const z of [1.15, -1.15]) box(0x2dd4bf, x, 0.86, z, 0.28, 0.24, 1.15);
+    box(0xcbd5e1, 0, 0.55, 2, 2, 0.14, 0.14);
+    box(0x78350f, 0, 1.12, -1.6, 1.1, 0.35, 0.6);
+    checker(2.14, -0.35);
+    axles(0.95, 1.2, -1.2, 0.42);
+  } else if (name === "x_pickup") {
+    box(0xea580c, 0, 1, 0.1, 2.1, 0.55, 4.3);
+    box(0xea580c, 0, 1.55, 1.55, 1.9, 0.5, 1.2);
+    box(glass, 0, 1.75, 0.4, 1.9, 0.75, 1.3);
+    box(0xea580c, 0, 2.18, 0.4, 2, 0.14, 1.35);
+    for (const x of [-0.98, 0.98]) box(0xea580c, x, 1.5, -1.2, 0.14, 0.5, 1.8);
+    box(0xea580c, 0, 1.5, -2.05, 2.1, 0.5, 0.14);
+    box(0x78350f, 0.3, 1.5, -1.2, 0.8, 0.55, 0.8);
+    box(0x14161b, 0, 0.9, 2.3, 2.1, 0.4, 0.2);
+    checker(2.38, 0.4);
+    axles(1.05, 1.45, -1.35, 0.6, 0.45);
+  } else {
+    // экто-кэб: белый универсал с протонной установкой на крыше
+    box(0xf1f5f9, 0, 0.85, 0, 2, 0.7, 4.4);
+    box(glass, 0, 1.47, -0.45, 1.85, 0.55, 3);
+    box(0xf1f5f9, 0, 1.82, -0.45, 1.9, 0.16, 3.1);
+    box(0xdc2626, 0, 0.85, 0, 2.04, 0.16, 4.44);
+    for (const x of [-0.7, 0.7]) box(0xdc2626, x, 0.95, -2.2, 0.35, 0.8, 0.12);
+    box(0x334155, 0, 2.05, -0.9, 1.3, 0.32, 1.5);
+    box(0x22c55e, 0, 2.3, -1.1, 0.5, 0.3, 0.5, new THREE.MeshBasicMaterial({ color: 0x4ade80 }));
+    for (const x of [-0.45, 0.45]) box(0x94a3b8, x, 2.3, -0.3, 0.14, 0.14, 1.6);
+    box(0x2563eb, -0.5, 2.05, 0.75, 0.45, 0.22, 0.3, new THREE.MeshBasicMaterial({ color: 0x3b82f6 }));
+    box(0xef4444, 0.5, 2.05, 0.75, 0.45, 0.22, 0.3, new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+    checker(2.08, 0.75);
+    axles(1, 1.5, -1.45, 0.45);
   }
   return { group, body, wheels, front };
 }

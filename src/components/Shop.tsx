@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  BUSINESS, CARS, DRIVER_DAILY, LICENSE_DAILY, OFFICE_ITEM, UPGRADES, driverIncome, hireCost, officeSlots, type ShopItem,
+  BUSINESS, DRIVER_DAILY, LICENSE_DAILY, OFFICE_ITEM, UPGRADES, driverIncome, hireCost, officeSlots, type ShopItem,
 } from "../game/economy";
 import type { Game } from "../game/engine";
 import { mountPreview } from "../game/preview";
+import { tierLevel } from "../game/progress";
 import { Btn, money } from "./ui";
 
 function Preview({ kind, level = 1 }: { kind: string; level?: number }) {
@@ -35,31 +36,34 @@ function Buy({ game, cost, onClick, label = "Купить" }: { game: Game; cost
   );
 }
 
-/** Карточка с тремя уровнями прокачки: уровень можно выбрать и посмотреть, что он даст */
-function LevelCard({ game, item, level, onBuy }: { game: Game; item: ShopItem<string>; level: number; onBuy: () => void }) {
+/** Карточка прокачки: 3D-объект, описание, что даёт каждый уровень и кнопка покупки */
+function LevelCard({ game, item, level, onBuy, income }: { game: Game; item: ShopItem<string>; level: number; onBuy: () => void; income?: number[] }) {
   const [picked, setPicked] = useState<number | null>(null);
   const sel = picked ?? Math.min(2, level);
-  const owned = sel < level;
+  const need = tierLevel(level + 1);
+  const locked = level < 3 && game.save.level < need;
+  const gain = income && level < 3 ? income[level + 1] - income[level] : 0;
   return (
     <Card kind={item.id} level={sel + 1} title={`${item.icon} ${item.name}`} desc={item.desc}>
-      <div className="grid grid-cols-3 gap-1">
+      <ol className="space-y-1">
         {[0, 1, 2].map((i) => (
-          <button key={i} onClick={(e) => { setPicked(i); e.currentTarget.blur(); }}
-            className={`rounded-lg py-1 text-[10px] font-bold ring-1 transition ${sel === i ? "ring-amber-400" : "ring-transparent"} ${i < level ? "bg-emerald-400/20 text-emerald-200" : "bg-white/[.06] text-slate-300 hover:bg-white/10"}`}>
-            {i < level ? "✓ " : ""}{i + 1} лвл
-          </button>
+          <li key={i}>
+            <button onClick={(e) => { setPicked(i); e.currentTarget.blur(); }}
+              className={`flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-[11px] ring-1 transition ${sel === i ? "ring-amber-400" : "ring-transparent"} ${i < level ? "bg-emerald-400/15 text-emerald-200" : i === level ? "bg-white/[.09] text-slate-100" : "bg-white/[.03] text-slate-500"}`}>
+              <b className="w-9 shrink-0">{i < level ? "✓ " : ""}{i + 1} лвл</b>
+              <span className="min-w-0 flex-1 leading-tight">{item.levels[i]}</span>
+              {i >= level && <span className="shrink-0 tabular-nums text-amber-300/80">{money(item.cost[i])}</span>}
+            </button>
+          </li>
         ))}
-      </div>
-      <div className="min-h-[46px] rounded-lg bg-black/25 px-2 py-1.5 text-[11px] leading-snug">
-        <div className="text-[9px] uppercase tracking-wider text-slate-500">{sel + 1} уровень даёт</div>
-        <div className="font-semibold text-slate-100">{item.levels[sel]}</div>
-      </div>
-      {owned ? (
-        <div className="mt-auto rounded-md py-2 text-center text-[11px] font-semibold text-emerald-300 ring-1 ring-emerald-400/30">{level >= 3 ? "Максимальный уровень" : "Уже куплено"}</div>
-      ) : sel === level ? (
-        <Buy game={game} cost={item.cost[level]} onClick={() => { setPicked(null); onBuy(); }} label={`Купить ${level + 1} лвл`} />
+      </ol>
+      {gain > 0 && <div className="text-[10px] text-slate-400">Окупится за {Math.ceil(item.cost[level] / gain)} игровых часов</div>}
+      {level >= 3 ? (
+        <div className="mt-auto rounded-md py-2 text-center text-[11px] font-semibold text-emerald-300 ring-1 ring-emerald-400/30">Максимальный уровень</div>
+      ) : locked ? (
+        <div className="mt-auto rounded-md py-2 text-center text-[11px] text-slate-400 ring-1 ring-white/10">🔒 нужен {need} уровень таксиста</div>
       ) : (
-        <div className="mt-auto rounded-md py-2 text-center text-[11px] text-slate-500 ring-1 ring-white/10">{money(item.cost[sel])} · сначала {sel} лвл</div>
+        <Buy game={game} cost={item.cost[level]} onClick={() => { setPicked(null); onBuy(); }} label={`Купить ${level + 1} лвл`} />
       )}
     </Card>
   );
@@ -76,7 +80,13 @@ function Rank({ game }: { game: Game }) {
   );
 }
 
-const PAGES = [["biz", "🏢 Бизнес"], ["tune", "🔧 Прокачка"], ["cars", "🚕 Машины"], ["fleet", "👥 Водители"]] as const;
+const PAGES = [["biz", "🏢 Бизнес"], ["tune", "🔧 Прокачка"], ["fleet", "👥 Водители"]] as const;
+
+/** сколько денег уже вложено в дело */
+const invested = (game: Game) =>
+  [...BUSINESS.map((b) => b.cost.slice(0, game.save.business[b.id])), ...UPGRADES.map((u) => u.cost.slice(0, game.save.upgrades[u.id]))]
+    .flat()
+    .reduce((a, c) => a + c, 0);
 
 export default function Shop({ game }: { game: Game }) {
   const [page, setPage] = useState<(typeof PAGES)[number][0]>("biz");
@@ -91,8 +101,9 @@ export default function Shop({ game }: { game: Game }) {
           ))}
           <div className="ml-auto text-right">
             <b className="text-base tabular-nums text-amber-300">{money(s.money)}</b>
-            <div className="text-[10px] text-slate-500">пассивно {money(game.passiveIncome + s.drivers.reduce((a, d) => a + driverIncome(d), 0))}/ч</div>
+            <div className="text-[10px] text-slate-500">пассивно {money(game.passiveIncome + s.drivers.reduce((a, d) => a + driverIncome(d), 0))}/ч · вложено {money(invested(game))}</div>
           </div>
+          <Btn onClick={() => { game.setShop(false); game.toggleGarageNav(); }}>🚗 Машины — в гараже</Btn>
           <Btn onClick={() => game.setShop(false)}>✕ Закрыть (B)</Btn>
         </header>
         <Rank game={game} />
@@ -100,25 +111,10 @@ export default function Shop({ game }: { game: Game }) {
           {page === "biz" && (
             <>
               <LevelCard game={game} item={OFFICE_ITEM} level={s.office + 1} onBuy={() => game.upgradeOffice()} />
-              {BUSINESS.map((b) => <LevelCard key={b.id} game={game} item={b} level={s.business[b.id]} onBuy={() => game.buyBusiness(b.id)} />)}
+              {BUSINESS.map((b) => <LevelCard key={b.id} game={game} item={b} income={b.income} level={s.business[b.id]} onBuy={() => game.buyBusiness(b.id)} />)}
             </>
           )}
           {page === "tune" && UPGRADES.map((u) => <LevelCard key={u.id} game={game} item={u} level={s.upgrades[u.id]} onBuy={() => game.buyUpgrade(u.id)} />)}
-          {page === "cars" &&
-            CARS.map((c) => (
-              <Card key={c.id} kind={c.id} title={c.name} desc={c.desc}>
-                <div className="grid grid-cols-3 gap-1 text-center text-[10px] text-slate-400">
-                  <span>тариф<br /><b className="text-amber-300">×{c.mult}</b></span>
-                  <span>скорость<br /><b className="text-slate-100">{Math.round(c.maxSpeed * 3.6)} км/ч</b></span>
-                  <span>комфорт<br /><b className="text-slate-100">{Math.round(c.comfort * 100)}%</b></span>
-                </div>
-                {s.owned.includes(c.id) ? (
-                  <Btn tone="good" className="mt-auto w-full py-2" disabled={s.car === c.id} onClick={() => game.buyCar(c.id)}>{s.car === c.id ? "✓ Вы за рулём" : "Пересесть"}</Btn>
-                ) : (
-                  <Buy game={game} cost={c.price} onClick={() => game.buyCar(c.id)} />
-                )}
-              </Card>
-            ))}
           {page === "fleet" && (
             <>
               {s.drivers.map((d, i) => (

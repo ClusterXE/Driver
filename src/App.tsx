@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { NewsBroadcast } from "./components/Activity";
 import Chat from "./components/Chat";
+import Garage from "./components/Garage";
 import Dialog from "./components/Dialog";
 import Hud from "./components/Hud";
 import Phone from "./components/Phone";
@@ -13,12 +15,13 @@ const KEYS = [
   ["WASD / стрелки", "езда (в режиме «Повороты» — выбор направления)"],
   ["Пробел · H", "ручник (с поворотом — дрифт) · сигнал"],
   ["Shift", "нитро"],
-  ["J", "особые задания"],
+  ["J", "события и челленджи"],
   ["1 2 3 4", "ответы пассажиру и в диалогах"],
+  ["E", "взять челлендж у светящегося столба"],
   ["Q · Tab · Enter", "приложения · увеличить телефон · принять"],
   ["T · C", "режим управления · масштаб"],
   ["M · N", "радио · следующая станция"],
-  ["B", "бизнес и магазин"],
+  ["B", "бизнес и прокачка · гараж — заезжайте на площади"],
 ];
 
 function ControlSwitch({ game }: { game: Game }) {
@@ -73,6 +76,8 @@ export default function App() {
           <Chat game={game} touch={touch} />
           {game.shopOpen && <Shop game={game} />}
           {game.dialog && game.mode === "play" && <Dialog game={game} />}
+          {game.garageOpen && <Garage game={game} />}
+          {game.news && <NewsBroadcast game={game} />}
         </>
       )}
 
@@ -109,9 +114,17 @@ export default function App() {
             ) : (
               <div className="max-w-xs space-y-3">
                 <button onClick={() => game.start(false)} className="w-full rounded-xl bg-amber-400 py-3.5 font-semibold text-[#14161b] transition hover:bg-amber-300">
-                  {game.hasSave ? "Продолжить" : "Начать смену"}
+                  {game.save.school ? "Продолжить" : "Начать с автошколы"}
                 </button>
                 <ControlSwitch game={game} />
+                <div className="rounded-xl px-3 py-2 ring-1 ring-white/10">
+                  <div className="mb-1 text-[11px] text-slate-400">Озвучка диалогов · Kokoro скачает ~90 МБ один раз</div>
+                  <div className="grid grid-cols-3 gap-1 text-xs font-semibold">
+                    {([["kokoro", "Kokoro"], ["system", "Системная"], ["off", "Выкл"]] as const).map(([id, name]) => (
+                      <button key={id} onClick={() => { game.voice.setMode(id); game.emit(); }} className={`rounded-lg py-1 ${game.voice.mode === id ? "bg-amber-400 text-[#14161b]" : "bg-white/[.06]"}`}>{name}</button>
+                    ))}
+                  </div>
+                </div>
                 <div className="flex justify-between pt-2 text-xs text-slate-400">
                   {game.hasSave ? (
                     <button onClick={() => (confirmNew ? (setConfirmNew(false), game.start(true)) : setConfirmNew(true))} className="hover:text-white">

@@ -27,6 +27,10 @@ export interface CarDef {
   mult: number; // тариф
   comfort: number; // 0..1 гасит неудобства
   desc: string;
+  /** минимальный уровень таксиста */
+  level?: number;
+  /** открывается только этим спецзаданием */
+  reward?: string;
 }
 
 export const CARS: CarDef[] = [
@@ -36,9 +40,15 @@ export const CARS: CarDef[] = [
   { id: "comfort", name: "Универсал «Комфорт»", model: "car_stationwagon", price: 26000, maxSpeed: 26, accel: 9.5, brake: 20, grip: 9.5, fuel: 0.02, mult: 1.35, comfort: 0.3, desc: "Мягкий ход, тариф +35%" },
   { id: "van", name: "Минивэн «Семейный»", model: "van", price: 45000, maxSpeed: 24, accel: 8.5, brake: 20, grip: 9, fuel: 0.026, mult: 1.6, comfort: 0.4, desc: "Большие компании платят больше" },
   { id: "business", name: "Седан «Бизнес»", model: "car_sedan", price: 70000, maxSpeed: 30, accel: 12, brake: 23, grip: 11, fuel: 0.022, mult: 1.8, comfort: 0.45, desc: "VIP-клиенты довольны" },
+  { id: "retro", name: "Ретро «Бабуля»", model: "x_retro", price: 12000, maxSpeed: 22, accel: 7, brake: 16, grip: 8, fuel: 0.02, mult: 1.15, comfort: 0.2, desc: "Туристы обожают. И фотографируют.", level: 3 },
+  { id: "pickup", name: "Пикап «Работяга»", model: "x_pickup", price: 30000, maxSpeed: 25, accel: 9, brake: 19, grip: 12, fuel: 0.027, mult: 1.4, comfort: 0.15, desc: "Отличное сцепление в любую погоду", level: 6 },
+  { id: "sport", name: "Спорткар «Комета»", model: "x_sport", price: 95000, maxSpeed: 36, accel: 16, brake: 26, grip: 13, fuel: 0.03, mult: 1.9, comfort: 0.2, desc: "Самый быстрый в городе", level: 10 },
+  { id: "limo", name: "Лимузин «Посол»", model: "x_limo", price: 150000, maxSpeed: 27, accel: 9, brake: 22, grip: 10, fuel: 0.032, mult: 2.6, comfort: 0.7, desc: "Свадьбы, послы, блогеры", level: 14 },
+  { id: "monster", name: "Монстр-такси", model: "x_monster", price: 120000, maxSpeed: 29, accel: 13, brake: 22, grip: 14, fuel: 0.038, mult: 2.1, comfort: 0.1, desc: "Пробки? Какие пробки?", level: 12 },
+  { id: "ecto", name: "Экто-кэб", model: "x_ecto", price: 0, maxSpeed: 33, accel: 14, brake: 24, grip: 12, fuel: 0.014, mult: 2.2, comfort: 0.4, desc: "Подарок охотников за привидениями", reward: "ghosts" },
 ];
 
-export type UpgradeId = "engine" | "brakes" | "suspension" | "tank" | "climate" | "audio" | "nitro" | "tires" | "armor";
+export type UpgradeId = "engine" | "brakes" | "suspension" | "tank" | "climate" | "audio" | "nitro" | "tires" | "armor" | "sign" | "interior";
 export interface ShopItem<Id> {
   id: Id;
   name: string;
@@ -57,10 +67,12 @@ export const UPGRADES: ShopItem<UpgradeId>[] = [
   { id: "suspension", name: "Подвеска", icon: "🔩", desc: "Пассажир меньше чувствует манёвры.", cost: [2000, 5000, 11000], levels: ["мягкость +12%", "мягкость +24%", "мягкость +36%"] },
   { id: "tank", name: "Эко-мотор", icon: "⛽", desc: "Топлива уходит меньше.", cost: [1800, 4500, 8000], levels: ["−18% расход", "−36% расход", "−54% расход"] },
   { id: "climate", name: "Климат-контроль", icon: "❄️", desc: "Уют в салоне в непогоду.", cost: [1500, 3500, 7000], levels: ["+15% чаевые в непогоду", "+30% чаевые в непогоду", "+45% чаевые в непогоду"] },
+  { id: "sign", name: "Световой короб", icon: "🚖", desc: "Яркие шашечки на крыше видно издалека.", cost: [1400, 3800, 8500], levels: ["тариф +3%", "тариф +6%", "тариф +10%"] },
+  { id: "interior", name: "Кожаный салон", icon: "💺", desc: "Мягкие кресла и зарядка для телефона.", cost: [2400, 6500, 13000], levels: ["чаевые чаще на 10%", "чаевые чаще на 20%", "чаевые чаще на 30%, тряска меньше"] },
   { id: "audio", name: "Аудиосистема", icon: "🔊", desc: "Хороший звук поднимает чаевые.", cost: [1200, 3000, 6000], levels: ["+8% чаевые с радио", "+16% чаевые с радио", "+24% чаевые с радио"] },
 ];
 
-export type BizId = "dispatch" | "wash" | "service" | "station" | "ads" | "cafe" | "airport";
+export type BizId = "dispatch" | "wash" | "service" | "station" | "ads" | "cafe" | "airport" | "charge" | "rent" | "school" | "radio";
 export const BUSINESS: (ShopItem<BizId> & { income: number[] })[] = [
   { id: "dispatch", name: "Диспетчерская", icon: "📡", desc: "Ловит больше заказов по городу.", cost: [3000, 9000, 20000], income: [0, 0, 0, 0],
     levels: ["заказы на 20% чаще", "+35% чаще, 4 заказа в списке", "+50% чаще, тариф +5%"] },
@@ -78,6 +90,16 @@ BUSINESS.push(
     levels: ["50 ₽/ч, чаевые +10%", "110 ₽/ч, чаевые +20%", "210 ₽/ч, чаевые +30%"] },
   { id: "airport", name: "Трансфер в аэропорт", icon: "✈️", desc: "Договор с аэропортом на загородные поездки.", cost: [5000, 13000, 28000], income: [0, 30, 70, 140],
     levels: ["загород чаще, тариф +10%", "ещё чаще, тариф +20%", "постоянный поток, тариф +30%"] },
+);
+BUSINESS.push(
+  { id: "charge", name: "Электрозаправки", icon: "⚡", desc: "Станции зарядки по всему городу.", cost: [9000, 22000, 45000], income: [0, 95, 210, 380],
+    levels: ["2 станции, 95 ₽/ч", "5 станций, 210 ₽/ч", "сеть по городу, 380 ₽/ч"] },
+  { id: "rent", name: "Прокат машин", icon: "🔑", desc: "Свободные машины зарабатывают в аренде.", cost: [15000, 35000, 70000], income: [0, 170, 390, 720],
+    levels: ["3 машины, 170 ₽/ч", "8 машин, 390 ₽/ч", "20 машин, 720 ₽/ч"] },
+  { id: "school", name: "Своя автошкола", icon: "🎓", desc: "Учите новичков там, где учились сами.", cost: [7000, 18000, 36000], income: [0, 75, 165, 300],
+    levels: ["75 ₽/ч, опыт +5%", "165 ₽/ч, опыт +10%", "300 ₽/ч, опыт +15%"] },
+  { id: "radio", name: "Студия Cozy FM", icon: "📻", desc: "Своя волна: реклама приносит деньги.", cost: [12000, 28000, 55000], income: [0, 120, 260, 480],
+    levels: ["ночной эфир, 120 ₽/ч", "дневной эфир, 260 ₽/ч", "весь эфир, 480 ₽/ч"] },
 );
 export const OFFICE_ITEM: ShopItem<"office"> = {
   id: "office", name: "Офис таксопарка", icon: "🏢", desc: "Места для наёмных водителей — они зарабатывают сами.", cost: [0, 8000, 25000],
@@ -227,6 +249,17 @@ export interface SaveData {
   missionsDone: string[];
   jumps: number;
   drift: number;
+  /** уровень таксиста 1..25 и опыт внутри уровня */
+  level: number;
+  xp: number;
+  /** пройдена ли автошкола */
+  school: boolean;
+  /** история о спецклиенте, которую таксист расскажет в следующей поездке */
+  story: string | null;
+  /** лучшие результаты челленджей */
+  records: Record<string, number>;
+  /** сколько раз таксист был героем новостей */
+  fame: number;
 }
 
 /** Уровень таксопарка: растёт от поездок и заданий, поднимает тариф */
@@ -245,7 +278,7 @@ export const newSave = (): SaveData => ({
   minutes: 8 * 60,
   owned: ["start"],
   car: "start",
-  upgrades: { engine: 0, brakes: 0, suspension: 0, tank: 0, climate: 0, audio: 0, nitro: 0, tires: 0, armor: 0 },
+  upgrades: { engine: 0, brakes: 0, suspension: 0, tank: 0, climate: 0, audio: 0, nitro: 0, tires: 0, armor: 0, sign: 0, interior: 0 },
   drivers: [],
   office: 0,
   ratings: [],
@@ -253,11 +286,17 @@ export const newSave = (): SaveData => ({
   tips: 0,
   fuel: 100,
   health: 100,
-  business: { dispatch: 0, wash: 0, service: 0, station: 0, ads: 0, cafe: 0, airport: 0 },
+  business: { dispatch: 0, wash: 0, service: 0, station: 0, ads: 0, cafe: 0, airport: 0, charge: 0, rent: 0, school: 0, radio: 0 },
   autoAccept: false,
   missionsDone: [],
   jumps: 0,
   drift: 0,
+  level: 1,
+  xp: 0,
+  school: false,
+  story: null,
+  records: {},
+  fame: 0,
 });
 
 const KEY = "taxi-tycoon-save-v1";
@@ -268,7 +307,8 @@ export function loadSave(): SaveData | null {
     const base = newSave();
     const old = JSON.parse(s);
     // в старых сохранениях нет новых прокачек и бизнесов
-    return { ...base, ...old, upgrades: { ...base.upgrades, ...old.upgrades }, business: { ...base.business, ...old.business } };
+    // кто уже катался, тому автошкола не нужна
+    return { ...base, school: (old.rides ?? 0) > 0, ...old, upgrades: { ...base.upgrades, ...old.upgrades }, business: { ...base.business, ...old.business } };
   } catch {
     return null;
   }

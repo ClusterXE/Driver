@@ -6,6 +6,7 @@ export const clock = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(
 const PATHS: Record<string, ReactNode> = {
   orders: <path d="M4 7h16M4 12h16M4 17h10" />,
   quests: <path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z" />,
+  profile: <><circle cx="12" cy="8" r="4" /><path d="M4 21c1-5 4-7 8-7s7 2 8 7" /></>,
   nav: <path d="M12 3l7 17-7-4-7 4z" />,
   radio: <><path d="M9 18V6l10-2v12" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="16.5" cy="16" r="2.5" /></>,
   biz: <><path d="M4 20V9l8-5 8 5v11" /><path d="M9 20v-6h6v6" /></>,

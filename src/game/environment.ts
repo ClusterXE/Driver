@@ -19,7 +19,22 @@ const KEYS: { h: number; sky: number; sun: number; sunI: number; amb: number; am
 const LAMP_ON = [0xff3030, 0xffc21a, 0x2dff7a];
 const LAMP_OFF = [0x3a1414, 0x3a3014, 0x103a22];
 
+/** антураж спецзадания поверх обычных суток и погоды */
+export interface Mood {
+  sky: number;
+  sun: number;
+  sunI: number;
+  amb: number;
+  ambI: number;
+  fog: number;
+  storm: boolean;
+  rain: boolean;
+}
+
 export class Environment {
+  mood: Mood | null = null;
+  private moodK = 0;
+  private lastMood: Mood | null = null;
   sun = new THREE.DirectionalLight(0xffffff, 2);
   amb = new THREE.HemisphereLight(0xffffff, 0x667755, 1);
   fog = new THREE.Fog(0x9fd4f5, 400, 900);
@@ -125,7 +140,11 @@ export class Environment {
     const lerp = (x: number, y: number) => x + (y - x) * t;
     const ease = (cur: number, to: number, rate = 0.5) => cur + (to - cur) * Math.min(1, dt * rate);
 
-    const raining = weather === "rain" || weather === "storm";
+    this.moodK = ease(this.moodK, this.mood ? 1 : 0, 1.2);
+    if (this.mood) this.lastMood = this.mood;
+    const md = this.moodK > 0.01 ? this.lastMood : null;
+    const mk = this.moodK;
+    const raining = weather === "rain" || weather === "storm" || !!this.mood?.rain;
     this.cloudK = ease(this.cloudK, { clear: 0, cloudy: 0.45, rain: 0.65, storm: 0.85, fog: 0.5, snow: 0.45 }[weather]);
     this.fogK = ease(this.fogK, { clear: 0, cloudy: 0, rain: 0.25, storm: 0.35, fog: 1, snow: 0.3 }[weather]);
     this.wet = ease(this.wet, raining ? 1 : 0, 0.3);
@@ -136,15 +155,20 @@ export class Environment {
 
     this.sky.set(a.sky).lerp(this.tmp.set(b.sky), t);
     this.sky.lerp(this.tmp.copy(this.gray).multiplyScalar(1 - this.night * 0.75), this.cloudK);
+    if (md) {
+      this.sky.lerp(this.tmp.set(md.sky), mk);
+      this.night = Math.max(this.night, md.sunI < 1 ? mk * 0.85 : 0);
+    }
     (this.scene.background as THREE.Color).copy(this.sky);
     this.fog.color.copy(this.sky);
-    this.fog.near = camDist + 160 - 175 * this.fogK;
-    this.fog.far = camDist + 420 - 360 * this.fogK;
+    const fk = md ? Math.max(this.fogK, md.fog * mk) : this.fogK;
+    this.fog.near = camDist + 160 - 175 * fk;
+    this.fog.far = camDist + 420 - 360 * fk;
 
     this.nextFlash -= dt;
-    if (weather === "storm" && this.nextFlash <= 0) {
+    if ((weather === "storm" || this.mood?.storm) && this.nextFlash <= 0) {
       this.flash = 0.35;
-      this.nextFlash = 5 + Math.random() * 10;
+      this.nextFlash = this.mood ? 1.5 + Math.random() * 3 : 5 + Math.random() * 10;
       onThunder();
     }
     this.flash = Math.max(0, this.flash - dt);
@@ -154,6 +178,12 @@ export class Environment {
     this.sun.intensity = sunI * (1 - this.cloudK * 0.55);
     this.amb.color.set(a.amb).lerp(this.tmp.set(b.amb), t);
     this.amb.intensity = lerp(a.ambI, b.ambI) * (1 + this.cloudK * 0.15) + flashI;
+    if (md) {
+      this.sun.color.lerp(this.tmp.set(md.sun), mk);
+      this.sun.intensity += (md.sunI - this.sun.intensity) * mk;
+      this.amb.color.lerp(this.tmp.set(md.amb), mk);
+      this.amb.intensity += (md.ambI + flashI - this.amb.intensity) * mk;
+    }
     const ang = ((hour - 6) / 12) * Math.PI;
     const sx = hour > 6 && hour < 18 ? Math.cos(ang) * 60 : 25;
     this.sun.position.set(focus.x + sx, focus.y + 80, focus.z + 35);

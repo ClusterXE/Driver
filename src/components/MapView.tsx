@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
-import { STATION } from "../game/city";
+import { CHALLENGES } from "../game/challenges";
+import { STATION, GARAGE } from "../game/city";
 import type { Game } from "../game/engine";
 import { BOUNDS, CANAL, COUNTRY, EDGES, NODES, POND, RAIL_X, RIVER, X, Z, lightState, pointOn, zoneOf } from "../game/map";
 
@@ -222,7 +223,7 @@ export default function MapView({ game, overview }: { game: Game; overview: bool
         const p = toScreen(x, z);
         if (clamp) {
           p.x = Math.max(14 * u, Math.min(w - 14 * u, p.x));
-          p.y = Math.max(52 * u, Math.min(h - 34 * u, p.y));
+          p.y = Math.max(26 * u, Math.min(h - 26 * u, p.y));
         } else if (!visible(p)) return;
         g.fillStyle = color;
         g.strokeStyle = "#fff";
@@ -240,6 +241,10 @@ export default function MapView({ game, overview }: { game: Game; overview: bool
       for (const e of game.life.events) chip(e.x, e.z, e.icon, night ? "#232936" : "#475569");
       for (const i of game.incidents.list) chip(i.x, i.z, i.icon, "#be123c");
       chip(STATION.x, STATION.z - 8, "⛽", "#f59e0b");
+      chip(GARAGE.x, GARAGE.z - 8, "G", "#0f766e", game.navGarage);
+      if (!game.challenges.active) for (const c of CHALLENGES) chip(c.at[0], c.at[1], c.icon, "#6d28d9");
+      const special = game.special?.goal ?? game.challenges.goal ?? game.school?.goal;
+      if (special) chip(special.x, special.z, "★", "#db2777", true);
       for (const c of game.pursuit.list) if (!c.dead && c.g.visible) chip(c.x, c.z, "!", c.kind === "police" ? "#2563eb" : "#111827");
       if (game.mission) chip(game.mission.spot.x, game.mission.spot.z, "★", "#7c3aed", true);
       else if (game.ride) {
