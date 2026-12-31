@@ -1,3 +1,4 @@
+import { Fit } from "./Fit";
 // Гараж-шоурум: подиум, вращение мышью, камеры, фоны, настройка шасси, мастерская и мастерство.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
@@ -234,7 +235,6 @@ export default function Garage({ game }: { game: Game }) {
   const [slot, setSlot] = useState<Slot>("spoiler");
   const [, redraw] = useState(0);
   const host = useRef<HTMLDivElement>(null);
-  const strip = useRef<HTMLDivElement>(null);
   const view = useRef<Scene3D | null>(null);
   const ctl = useRef<Ctl>({ yaw: 0.65, view: 0, auto: true, drag: false, zoom: 1, backdrop: 0 });
   const set = (patch: Partial<Ctl>) => {
@@ -261,7 +261,6 @@ export default function Garage({ game }: { game: Game }) {
   const lookKey = JSON.stringify(look ?? {});
   useEffect(() => {
     view.current?.show(i, look);
-    strip.current?.children[i]?.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
   }, [i, lookKey]);
 
   const stats = tuned(c, look);
@@ -295,7 +294,7 @@ export default function Garage({ game }: { game: Game }) {
     <div className="absolute inset-0 z-30 flex flex-col bg-[#0d0d0d] text-white">
       <header className="flex flex-wrap items-center gap-x-5 gap-y-1 px-4 py-2 sm:px-6">
         <div className="text-2xl font-black uppercase italic">Гараж</div>
-        <nav className="order-3 flex w-full gap-1 overflow-x-auto lg:order-none lg:w-auto">
+        <nav className="order-3 flex w-full flex-wrap gap-1 lg:order-none lg:w-auto">
           {TABS.map(([id, name]) => (
             <button key={id} onClick={(e) => { setTab(id); e.currentTarget.blur(); }}
               className={`whitespace-nowrap border-b-4 px-2.5 py-1 text-[12px] font-black uppercase italic ${tab === id ? "border-accent-500" : "border-transparent text-slate-400 hover:text-white"}`}>{name}</button>
@@ -328,7 +327,9 @@ export default function Garage({ game }: { game: Game }) {
           </div>
         </div>
 
-        <aside className="flex max-h-[42vh] w-full shrink-0 flex-col gap-2 overflow-y-auto bg-[#161616] p-3 md:max-h-none md:w-[340px]">
+        <aside className="h-[42vh] w-full shrink-0 bg-[#161616] md:h-auto md:w-[340px]">
+          <Fit className="h-full">
+          <div className="flex flex-1 flex-col gap-2 p-3">
           {tab === "cars" && (
             <>
               <div className="text-[13px] text-slate-300">{c.desc}</div>
@@ -454,15 +455,17 @@ export default function Garage({ game }: { game: Game }) {
               </div>
             );
           })}
+          </div>
+          </Fit>
         </aside>
       </div>
 
-      <div ref={strip} className="flex shrink-0 gap-1.5 overflow-x-auto bg-black/60 p-2">
+      <div className="grid shrink-0 grid-cols-4 gap-1 bg-black/60 p-1.5 sm:grid-cols-6 xl:grid-cols-12">
         {CARS.map((car, k) => {
           const mine = s.owned.includes(car.id);
           return (
             <button key={car.id} onClick={(e) => { setI(k); e.currentTarget.blur(); }}
-              className={`w-36 shrink-0 rounded-md border-b-4 px-2 py-1 text-left ${k === i ? "border-accent-500 bg-white/15" : "border-transparent bg-white/5 hover:bg-white/10"}`}>
+              className={`min-w-0 border-b-4 px-1.5 py-0.5 text-left ${k === i ? "border-accent-500 bg-white/15" : "border-transparent bg-white/5 hover:bg-white/10"}`}>
               <div className="truncate text-[12px] font-black uppercase italic">{car.name}</div>
               <div className={`text-[11px] ${s.car === car.id ? "text-emerald-300" : "text-slate-400"}`}>{s.car === car.id ? "за рулём" : mine ? "в гараже" : car.reward ? "трофей" : money(car.price)}</div>
             </button>

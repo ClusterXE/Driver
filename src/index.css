@@ -220,3 +220,47 @@
     transform: translateX(-100%);
   }
 }
+
+/* Наведение на любую кнопку инвертирует и фон, и надписи: светлая плита — тёмный текст */
+@media (hover: hover) {
+  button:not(:disabled):not([data-card]):hover {
+    background: #fff !important;
+    color: #000 !important;
+    text-shadow: none;
+  }
+  button:not(:disabled):not([data-card]):hover * {
+    color: #000 !important;
+    text-shadow: none;
+    filter: none;
+  }
+  button:not(:disabled):not([data-card]):hover :is(.bg-black, kbd) {
+    background: #000 !important;
+    color: #fff !important;
+  }
+  button:not(:disabled):not([data-card]):hover .bg-white,
+  button.bg-white:not(:disabled):hover {
+    background: #000 !important;
+    color: #fff !important;
+    box-shadow: inset 0 0 0 2px #fff;
+  }
+  button:not(:disabled):not([data-card]):hover .bg-white *,
+  button.bg-white:not(:disabled):hover * {
+    color: #fff !important;
+  }
+  button:not(:disabled):hover .fz-chevron {
+    border-color: #000;
+  }
+}
+
+/* прокрутки нет нигде: содержимое вписывается в свои области */
+html,
+body,
+#root {
+  overflow: hidden;
+}
+* {
+  scrollbar-width: none;
+}
+*::-webkit-scrollbar {
+  display: none;
+}

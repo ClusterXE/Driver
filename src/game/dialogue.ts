@@ -1,8 +1,9 @@
 // Разговор с пассажиром. Реплики зависят от характера клиента и того, что происходит в дороге.
 // Пока клиент не в машине, он говорит только о себе и об ожидании — дороги он не видит.
 import type { Order, PaxType, WeatherId } from "./economy";
-import { EXTRA_BYE, EXTRA_DRIVER_TALK, EXTRA_HELLO, EXTRA_LINES, EXTRA_THREADS, EXTRA_WAITING } from "./dialogueExtra";
-import { DAYTIME, DRIVER_THOUGHTS, MONOLOGUES, MORE_BYE, MORE_DRIVER_TALK, MORE_HELLO, MORE_LINES, MORE_THREADS, MORE_WAITING, WEATHER_TALK } from "./dialogueMore";
+import { EXTRA_BYE, EXTRA_LINES } from "./dialogueExtra";
+import { MORE_BYE, MORE_LINES } from "./dialogueMore";
+import { nextStory, type RideStory } from "./rideStories";
 
 export interface Message {
   id: number;
@@ -18,6 +19,10 @@ export interface Option {
   request?: RequestKind;
   /** реакция игры на выбранный ответ (сюжетные диалоги) */
   action?: () => void;
+  /** насколько такой ответ по душе [хорошему, плохому] водителю */
+  score?: [number, number];
+  /** ответ, который водитель выберет сам (развязка расследования) */
+  forced?: boolean;
 }
 
 export type RequestKind = "radioOff" | "radioOn" | "faster" | "slower";
@@ -41,24 +46,6 @@ function decorate(text: string, mood: number) {
   const tail = mood >= 55 ? [":)", ":)", ":D", ";)", "", ""] : mood >= 30 ? [":)", "", ")"] : [":(", ":/", ""];
   return `${clean} ${pick(tail)}`;
 }
-
-/** темы, которые водитель заводит сам: [вопрос водителя, ответы пассажира] */
-const DRIVER_TALK: [string, string[]][] = [
-  ...EXTRA_DRIVER_TALK,
-  ...MORE_DRIVER_TALK,
-  ["Как вам город в этом сезоне?", ["Деревьев стало больше, заметили? Прямо лес.", "Стройки на каждом углу. Город растёт.", "Шары летают, дирижабль летает, а автобус так и не ходит."]],
-  ["За городом бывали?", ["В Берёзовке у меня тётя. Кормит до отвала.", "Был в каньоне. Кактус обнял. Больше не обнимаю.", "Ходил к камням в поле. Ничего не понял, но впечатлён."]],
-  ["Кем работаете?", ["Дегустатором мороженого. Горло болит, но я держусь.", "Бухгалтером. Не спрашивайте про квартальный отчёт.", "Настраиваю пианино. Город фальшивит.", "Придумываю названия для обоев."]],
-  ["Музыка не мешает?", ["Нет, это же Cozy FM, под неё даже налоги считать приятно.", "Оставьте, под неё пробка короче.", "Я под неё вчера уснул в ванне."]],
-  ["Что нового слышно?", ["Говорят, видели белого великана. Врут, наверное.", "Соседка уверяет, что над фермой висела тарелка.", "Мэр опять ищет кота.", "Какой-то таксист прыгал через кольца. Не вы?"]],
-  ["Куда-нибудь уезжали летом?", ["Да, на озеро. Видел пальму и очень удивился.", "На балкон. Отличный отдых, без пробок.", "Собирался в горы, доехал до дивана."]],
-  ["Как день проходит?", ["Бегом, как всегда.", "Отлично, зарплату дали!", "Пока вы не спросили — спокойно :)"]],
-  ["Не дует? Могу прикрыть окно.", ["Всё хорошо, спасибо.", "Прикройте чуть-чуть.", "Пусть дует, бодрит."]],
-  ["Местный или в гостях?", ["Родился тут, в одном из тех дворов.", "В командировке, всё интересно.", "Местный, но навигатору верю больше."]],
-  ["Удобно сидеть?", ["Как дома, только дом не едет.", "Кресло видало виды, но держит.", "Да, вполне."]],
-  ["Слышали прогноз на вечер?", ["Обещают что угодно, только не правду.", "Говорят, тариф подорожает. Хитрые вы.", "Зонт взял, значит, будет солнце."]],
-  ["Видели наш парк? Там утки.", ["Кормил их на прошлой неделе.", "Утки меня узнают, это тревожно.", "Ещё нет, надо сходить."]],
-];
 
 interface Line {
   text: string[];
@@ -172,111 +159,6 @@ const LINES: Record<ReactKey, Line> = {
   country: { text: ["Воздух! Откройте окно.", "Там ветряки крутятся, смотрите.", "Горы с белыми шапками. Хочу туда.", "Кактусы?! Мы что, в вестерне?", "Пшеница, кукуруза… есть захотелось.", "Выехали за город. Дышится-то как!", "Поля, мельницы... красота.", "Давно не был в деревне."], mood: 4, chance: 0.9 },
 };
 
-type Thread = { q: string; options: Option[] };
-const t = (q: string, ...options: Option[]): Thread => ({ q, options });
-const o = (label: string, mood: number, answer?: string, next?: Option[]): Option => ({ label, mood, answer, next });
-
-/** Темы для болтовни после посадки */
-const THREADS: Thread[] = [
-  t("Если бы такси умело летать, вы бы куда полетели?",
-    o("За город, над полями", 5, "Романтично. Только корову не заденьте.", [o("Корова сама виновата", 4, "Ха! Адвокат у вас уже есть?"), o("Буду лететь выше", 4, "Шарам привет передавайте.")]),
-    o("Домой, спать", 4, "Честно. Уважаю."), o("Летать страшно", 1, "Согласен, лучше по асфальту.")),
-  t("Я пишу роман про таксиста. Подскажете первую фразу?",
-    o("«Счётчик щёлкнул, и всё изменилось»", 7, "Беру! Гонорар пополам. Моя половина побольше."), o("«Опять пробка»", 5, "Жизненно. Даже слишком."), o("Пишите сами", -5, "Ну и напишу. Вы там будете злодеем.")),
-  t("Какая суперсила нужнее водителю?",
-    o("Зелёный на всех светофорах", 6, "За такое и чаевые двойные не жалко."), o("Телепорт", 3, "Тогда вы останетесь без работы."), o("Находить парковку", 7, "Вот это настоящая магия!")),
-  t("Моя тёща записалась в пейнтбол. Мне бояться?",
-    o("Очень", 5, "Я так и думал. Переезжаю в Берёзовку."), o("Запишитесь в её команду", 6, "Дипломат! Вам бы в мэры.")),
-  t("Правда, что таксисты всё про всех знают?",
-    o("Мы могила", 4, "Отлично. Тогда я вам расскажу: я боюсь уток."), o("Конечно, рассказать?", 3, "Только не про меня!")),
-  t("Угадайте, что у меня в коробке",
-    o("Торт", 4, "Почти. Черепаха. Она тоже круглая и не любит тряску.", [o("Поеду плавно", 8, "Она одобряет.")]), o("Деньги", 2, "Если бы. Носки."), o("Знать не хочу", -2, "И правильно. Она шевелится.")),
-  t("Вы верите в приметы? Чёрный кот перебежал...",
-    o("Кот по своим делам", 4, "Здравая мысль."), o("Объедем на всякий случай", 3, "Крюк за мой счёт? Ну уж нет.")),
-  t("Давно таксуете?",
-    o("Первый день!", -2, "Ой. Ну… удачи нам обоим.", [o("Шучу, всё под контролем", 6, "Фух, напугали!"), o("Пристегнитесь", -3)]),
-    o("Уже много лет", 4, "Значит, город знаете. Где тут кофе хороший?", [o("У площади на Тверской", 6, "Запишу, спасибо!"), o("Только из термоса", 2, "Экономно.")])),
-  t("Можно что-нибудь с музыкой сделать?",
-    { label: "Включу радио", mood: 5, request: "radioOn", answer: "О, давайте!" },
-    { label: "Могу выключить", mood: 3, request: "radioOff", answer: "Тишина — тоже хорошо." },
-    o("Нет", -5, "Ну ладно…")),
-  t("У меня кот вчера съел фикус. Целиком!",
-    o("И как кот?", 6, "Доволен. А фикус — не очень.", [o("Купите кактус", 5, "Гениально. Так и сделаю!"), o("Заведите второго кота", 2, "Чтобы они съели диван?")]),
-    o("Бывает", 0)),
-  t("Вы за «Железных Бобров» болеете?",
-    o("Конечно!", 7, "Наш человек!"), o("Я за «Речников»", -2, "Эх. Ну, никто не идеален."), o("Не смотрю хоккей", 0, "Зря, в этом сезоне огонь.")),
-  t("Говорят, такси скоро будут без водителей. Не боитесь?",
-    o("Робот чаевые не тратит", 5, "Ха-ха, убедили."),
-    o("Открою свой таксопарк", 6, "Вот это подход! Возьмёте меня бухгалтером?", [o("Возьму!", 4, "Договорились."), o("Сначала резюме", 1)])),
-  t("Что лучше: пельмени или хинкали?",
-    o("Пельмени!", 4, "Классика. Со сметаной!"), o("Хинкали!", 4, "За хвостик и аккуратно!"), o("Шаурма", 3, "Неожиданно, но уважаю.")),
-  t("Мне вчера приснилось, что я голубь. Это к чему?",
-    o("К деньгам", 5, "Отлично, пойду куплю лотерейку!"), o("Меньше есть на ночь", 2, "Пицца в три часа ночи, каюсь."), o("Курлык?", 6, "Курлык!")),
-  t("Видели колесо обозрения в парке?",
-    o("Катался, виды шикарные", 5, "Надо дочку сводить."), o("Боюсь высоты", 3, "Я тоже. Будем бояться внизу.")),
-  t("А цирк на Западной уже открылся?",
-    o("Вроде да", 3, "Обожаю жонглёров!"), o("Мой цирк — это пассажиры", 4, "Эй! …Ладно, справедливо.")),
-  t("Я учу испанский. Как сказать «направо»?",
-    o("A la derecha!", 6, "¡Muchas gracias! Вы полиглот!"), o("Просто покажите рукой", 2, "Универсальный язык.")),
-  t("Шаурму возле вокзала пробовали?",
-    o("Каждую смену", 3, "Смелый вы человек."), o("Берегу желудок", 2, "Мудро. Очень мудро.")),
-  t("Как думаете, пончики с того щита настоящие?",
-    o("Три по цене четырёх", 5, "Погодите… это же дороже!"), o("Проверим после смены", 3, "Отпишитесь потом!")),
-  t("У меня сегодня собеседование мечты. Пожелайте чего-нибудь!",
-    o("Ни пуха!", 8, "К чёрту! Спасибо!"), o("Главное — не опоздать", -1, "Вот теперь я нервничаю.")),
-  t("Какой у вас любимый район?",
-    o("Набережная", 4, "Да, на закате там волшебно."), o("Тот, где мой дом", 3, "Логично!"), o("Тот, где платят чаевые", 1, "Тонкий намёк. Понял.")),
-  t("Как вам погода сегодня?",
-    o("Отличная для поездок", 4, "Оптимист! Люблю таких."), o("Бывало и лучше", 2, "Это да. Зато в салоне тепло."), o("Я за дорогой слежу", -1, "Понял, не отвлекаю.")),
-  t("Вы верите, что кот может быть умнее начальника?",
-    o("Мой точно умнее", 5, "Тогда пусть он и отчёты пишет :)"), o("Зависит от начальника", 4, "Мудро. Моему далеко даже до фикуса.")),
-  t("Если бы такси умело летать, вы бы согласились?",
-    o("Трамплины уже есть", 6, "Серьёзно? Надо будет попробовать!"), o("Мне и на земле пробок хватает", 3, "В небе они тоже будут, увидите.")),
-  t("Посоветуйте фильм на вечер.",
-    o("«Такси», конечно", 7, "Классика! Белый седан, Марсель, антикрыло..."), o("Что-нибудь про водителей", 3, "Без спойлеров: все куда-то гонят."), o("Я сплю вечером", 1, "Тоже жанр.")),
-  t("Какая у вас самая странная поездка была?",
-    o("Возил четырёх черепах с пиццей", 5, "Да ладно... В масках?", [o("В масках", 5, "Всё, верю."), o("Это секрет", 2, "Значит, точно в масках.")]), o("Дон с пистолетом", 3, "Я, пожалуй, не буду спрашивать дальше."), o("Эта может стать", -2, "Эй! Я обычный человек.")),
-  t("Слышали, по городу ездит такси и прыгает через кольца?",
-    o("Понятия не имею, кто это", 5, "А глаза-то бегают :D"), o("Это был деловой манёвр", 4, "Конечно. Деловой.")),
-  t("Я диету начал. Вон шаурмичная. Отговорите меня.",
-    o("Подумайте о здоровье", 3, "Вы правы. Скучно, но правы."), o("Диета начинается с понедельника", 5, "Вот это поддержка!")),
-  t("Как думаете, переезжать за город или нет?",
-    o("В Берёзовке тихо", 5, "Коровы, мельницы... заманчиво."), o("В городе веселее", 3, "Особенно когда коровы приходят в город.")),
-  t("Мне кажется, я забыл выключить утюг.",
-    o("Позвоните соседям", 4, "Точно! ...Всё, выключен. Спасибо."), o("Вернёмся?", 2, "Нет, поздно. Будь что будет."), o("Утюги сейчас умные", 3, "Мой купили при динозаврах.")),
-  t("Вы кем хотели стать в детстве?",
-    o("Гонщиком", 4, "Заметно по торможению.", [o("Это комплимент?", 3, "Наполовину :)"), o("Я стараюсь плавнее", 5, "Ценю.")]), o("Космонавтом", 4, "Почти получилось: тоже сидите и смотрите на приборы."), o("Таксистом", 3, "Редкий случай сбывшейся мечты!")),
-  t("Можно задать глупый вопрос? Зачем пешеходы переходят по зебре всей толпой?",
-    o("Вместе не так страшно", 4, "Логика есть."), o("Правила такие", 2, "Скучный, но честный ответ.")),
-  t("Сосед сверху опять сверлит. Что ему подарить?",
-    o("Тихий молоток", 4, "Изобрету и разбогатею."), o("Билет за город", 5, "В один конец! Гениально.")),
-  t("Я сегодня выиграл в лотерею... двести рублей.",
-    o("Начало положено!", 5, "Инвестирую в чаевые."), o("Не тратьте всё сразу", 4, "Уже потратил на билет.")),
-  t("Вы не против, если я немного помолчу?",
-    o("Конечно, отдыхайте", 6, "Спасибо. ...Знаете, а всё-таки расскажу про рыбалку."), o("А я люблю поболтать", 1, "Ладно, уговорили.")),
-  t("Говорят, ночью тут видели человека в плаще на крыше.",
-    o("Это мой постоянный клиент", 4, "Вы шутите? ...Вы не шутите."), o("Наверное, антенщик", 3, "В плаще и с ушами. Ну да.")),
-  t("Какая музыка помогает вам в пробке?",
-    o("Спокойное радио", 4, "Согласен, нервы дороже."), o("Звук нитро", 3, "Это не музыка, это угроза."), o("Тишина", 2, "Тоже хороший трек.")),
-];
-
-/** Пока ждёт: только про себя, дороги клиент не видит */
-const WAITING = [
-  "Я у тротуара, рядом кафе с зонтиками", "Тут птицы кружат, надеюсь, не над вашей машиной", "Воздушный шар пролетел. Если что, я не на нём",
-  "Прохожий спросил дорогу, я отправил его к вам", "Репетирую, как скажу адрес", "У стройки кран крутится, стою подальше",
-  "Я в яркой куртке, не перепутаете", "Кстати, у меня небольшой пакет, влезет?", "Стою, жду, кормлю голубя",
-  "Взял кофе, пока вы едете", "Телефон садится, так что я тут, на месте", "Машу рукой, как потерпевший кораблекрушение",
-  "Спасибо, что взяли заказ", "Пока жду, досмотрю серию",
-];
-
-const HELLO: Record<PaxType, string[]> = {
-  normal: ["Здравствуйте! Нам до «{to}».", "О, чистая машина! До «{to}», пожалуйста.", "Привет! Мне на «{to}», и расскажите что-нибудь по дороге.", "Фух, успел. {to}!", "Добрый день. {to}, пожалуйста.", "Приветик! Поехали: {to}."],
-  hurry: ["У меня свадьба через десять минут! Моя! {to}!", "Утюг! Я забыл выключить утюг! {to}!", "Быстрее, умоляю! {to}! Я жутко опаздываю.", "Гоните на «{to}»! Там уже начали без меня!"],
-  careful: ["У меня с собой аквариум с рыбкой. До «{to}», нежно.", "Здравствуйте. {to}. Везу бабушкин сервиз.", "Здравствуйте, милок. До «{to}», только не лихачьте.", "Добрый день. {to}. И без гонок, у меня торт!"],
-  vip: ["{to}. Предпочитаю тишину и ровную дорогу.", "Мой вертолёт сломался. {to}, будьте добры.", "Добрый день. {to}. Рассчитываю на комфорт.", "{to}. У меня звонок, ведите плавно."],
-  party: ["Мы празднуем защиту диплома! Я за всех. {to}!", "Шеф, я потерял ботинок, но не маршрут. {to}!", "Шеф-ф! Домой! {to}… кажется.", "Такси-и! «{to}»! А музыку можно?"],
-};
-
 const BYE = [
   ["Это был кошмар. Жалоба уже в пути.", "Больше никогда."],
   ["Неприятная поездка.", "Так себе, если честно."],
@@ -292,6 +174,15 @@ const readAuto = () => {
   } catch {
     return true;
   }
+};
+
+/** не даём женщине говорить «я опоздал», а мужчине «я готова» */
+const MALE = /(^|[^а-яё])я( [а-яё]+)? ([а-яё]+(ал|ял|ил|ел|ыл|ул|лся)|должен|готов|рад|уверен)(?![а-яё])/i;
+const FEMALE = /(^|[^а-яё])я( [а-яё]+)? ([а-яё]+(ала|яла|ила|ела|ыла|ула|лась)|должна|готова|рада|уверена)(?![а-яё])/i;
+const byGender = (lines: string[], name: string) => {
+  const wrong = roleOf(name) === "woman" ? MALE : FEMALE;
+  const fit = lines.filter((l) => !wrong.test(l));
+  return fit.length ? fit : lines;
 };
 
 export class Dialogue {
@@ -312,12 +203,14 @@ export class Dialogue {
   private announced: object | null = null;
   private cooldown = 0;
   private optionsT = 0;
-  private threadT = 9;
   private waitT = 0;
   private waited = 0;
-  private ambient = { weather: "clear" as WeatherId, hour: 12, t: 20 };
-  private lines: string[] = [];
-  private threads: Thread[] = [];
+  private trip: RideStory | null = null;
+  private beat = 0;
+  private beatT = 0;
+  /** сюжеты, которые уже звучали, и порядочность водителя */
+  seenStories: () => string[] = () => [];
+  karma: () => number = () => 0;
   private said = new Map<ReactKey, number>();
   private request: { kind: RequestKind; t: number; held: number; changes: number } | null = null;
   private time = 0;
@@ -349,7 +242,16 @@ export class Dialogue {
   }
 
   private pax(text: string, delay = 0.7, options?: Option[]) {
-    this.queue.push({ text, delay, options });
+    this.queue.push({ text, delay: this.pace(text, delay), options });
+  }
+
+  private pace(text: string, delay: number) {
+    return 1.3 + delay + Math.min(3.2, text.length * 0.028);
+  }
+
+  /** клиент сидит в машине — только тогда реплики озвучиваются */
+  get inCar() {
+    return this.aboard;
   }
 
   /** реплика из задания: без случайной болтовни */
@@ -368,23 +270,20 @@ export class Dialogue {
     this.pax(line, delay, options);
   }
 
-  start(order: Order, weather: WeatherId) {
+  start(order: Order) {
     this.clear();
     this.said.clear();
     this.request = null;
-    this.aboard = false;
     this.mood = order.type === "party" ? 65 : order.type === "hurry" ? 50 : 60;
     this.name = order.name;
     this.type = order.type;
-    this.waitT = 9;
+    this.trip = nextStory(this.seenStories(), roleOf(order.name) === "woman" ? "f" : "m");
+    this.beat = 0;
+    this.waitT = 24;
     this.waited = 0;
-    this.lines = [...WAITING, ...EXTRA_WAITING, ...MORE_WAITING].sort(() => Math.random() - 0.5);
-    // о погоде клиент знает: он стоит на улице
-    if (weather === "rain" || weather === "storm") this.lines.push("Мокну под дождём, поторопитесь");
-    if (weather === "snow") this.lines.push("Снеговик уже предлагает мне погреться");
-    this.pax(pick([`Здравствуйте! Жду вас: ${order.pickup.name}.`, `Привет, я у дороги — ${order.pickup.name}`]), 0.5, [
-      { label: "Уже еду!", mood: 4, answer: "Супер, жду." },
-      { label: "Буду через пару минут", mood: 2, answer: "Хорошо." },
+    this.pax(this.trip.wait[0], 0.3, [
+      { label: "Уже еду!", mood: 4, answer: "Спасибо, жду." },
+      { label: "Буду через пару минут", mood: 2, answer: "Хорошо, не спешите." },
     ]);
   }
 
@@ -392,36 +291,23 @@ export class Dialogue {
     this.queue = [];
     this.options = [];
     this.aboard = true;
-    this.cooldown = 5;
-    this.threadT = 8;
-    this.ambient = { weather, hour, t: 17 + Math.random() * 8 };
-    this.threads = [...THREADS, ...EXTRA_THREADS, ...MORE_THREADS].sort(() => Math.random() - 0.5);
-    let hello = pick([...HELLO[order.type], ...EXTRA_HELLO[order.type], ...MORE_HELLO[order.type]]).replace("{to}", order.dropoff.name);
-    if (weather === "rain" || weather === "storm") hello += " Ну и льёт!";
-    else if (weather === "snow") hello += " Бр-р, снег.";
-    else if (hour >= 22 || hour < 5) hello += " Поздно уже…";
-    else if (Math.random() < 0.5) hello = `${hello} ${pick(DAYTIME(hour))}`.trim();
-    const opts: Option[] =
-      order.type === "hurry"
-        ? [
-            { label: "Долетим!", mood: 8, request: "faster", answer: "Вот это разговор." },
-            { label: "Только по правилам", mood: -2, answer: "Эх… ладно." },
-          ]
-        : [
-            { label: "Здравствуйте! Поехали", mood: 4 },
-            { label: "Пристегнитесь, пожалуйста", mood: order.type === "careful" ? 8 : 2, answer: order.type === "careful" ? "Вот это правильно." : "Уже." },
-            { label: "Угу", mood: -4 },
-          ];
-    this.pax(hello, 0.3, opts);
+    this.cooldown = 12;
+    this.beat = 0;
+    this.beatT = 9;
+    const trip = (this.trip ??= nextStory(this.seenStories(), roleOf(order.name) === "woman" ? "f" : "m"));
+    const sky = weather === "rain" || weather === "storm" ? "Ну и льёт! " : weather === "snow" ? "Бр-р, снег. " : hour >= 22 || hour < 5 ? "Доброй ночи. " : "";
+    const opts: Option[] = trip.replies.map((q) => ({ label: q.label, answer: q.answer, mood: q.mood }));
+    if (order.type === "hurry") opts.push({ label: "Сначала долетим, потом обсудим", mood: 8, request: "faster", answer: "Вот это разговор, я как раз спешу." });
+    this.pax(sky + trip.hello, 0.3, opts);
   }
 
   /** таксист рассказывает пассажиру о прошлом спецзадании */
   tellStory(story: string[]) {
     const believes = Math.random() < 0.5;
     const [first, ...rest] = story;
-    this.queue.push({ from: "me", text: first, delay: 3.5 });
+    this.queue.push({ from: "me", text: first, delay: 6 });
     this.queue.push({ text: pick(["Ну-ка, ну-ка. Рассказывайте.", "Что, правда? И что было?", "Интригуете. Слушаю."]), delay: 3 });
-    for (const text of rest) this.queue.push({ from: "me", text, delay: 3.5 });
+    for (const text of rest) this.queue.push({ from: "me", text, delay: 5 });
     this.queue.push({
       text: believes
         ? pick(["Да ладно?! У меня мурашки! Вы же теперь легенда!", "Офигеть! Я всем расскажу, что ехал с вами!", "Стоп. То есть вот на этом сиденье?! Невероятно!"])
@@ -431,7 +317,7 @@ export class Dialogue {
         ? [{ label: "Всё так и было!", mood: 8, answer: "Верю! С ума сойти." }, { label: "Это ещё что…", mood: 6, answer: "Нет, хватит, у меня сердце!" }]
         : [{ label: "Клянусь счётчиком!", mood: 5, answer: "Ну раз счётчиком… Ладно, допустим." }, { label: "Не хотите — не верьте", mood: 0, answer: "Не обижайтесь. Звучит слишком круто." }],
     });
-    this.threadT = 40;
+    this.beatT = 30;
   }
 
   /** пассажир видел водителя в новостях */
@@ -452,17 +338,32 @@ export class Dialogue {
     this.mood = Math.max(0, Math.min(100, this.mood + o.mood));
     this.push("me", o.label);
     if (o.request) this.ask(o.request);
-    if (o.answer) this.pax(o.answer, 1.1, o.next);
+    if (o.answer) this.queue.unshift({ text: o.answer, delay: this.pace(o.answer, 0.4), options: o.next });
     else if (o.next) this.options = o.next;
     o.action?.();
   }
 
+  /** ответы задания водитель даёт сам; принять или отказаться решает игрок */
+  get selfAnswering() {
+    return this.story && this.options.some((o) => o.score || o.forced !== undefined);
+  }
+
   private autoChoose() {
-    // без обещаний, которые водителю придётся выполнять вручную (кроме «включить радио»)
     const all = this.options.map((o, i) => ({ o, i }));
-    const easy = all.filter(({ o }) => (!o.request || o.request === "radioOn") && o.mood >= 0);
-    const list = easy.length ? easy : [...all].sort((a, b) => b.o.mood - a.o.mood).slice(0, 1);
-    const c = pick(list);
+    let c;
+    if (this.story) {
+      // в задании водитель отвечает так, как подсказывает его характер
+      const k = this.karma();
+      const side: 0 | 1 | null = k >= 12 ? 0 : k <= -12 ? 1 : null;
+      const forced = all.find(({ o }) => o.forced);
+      c = forced ?? (side === null ? pick(all) : all.reduce((a, b) => ((b.o.score?.[side] ?? 0) > (a.o.score?.[side] ?? 0) ? b : a)));
+      this.messages = [...this.messages.slice(-7), { id: this.nextId++, from: "sys", text: side === 0 ? "Вы отвечаете по совести" : side === 1 ? "Вы отвечаете с расчётом на выгоду" : "Вы отвечаете по настроению" }];
+    } else {
+      // без обещаний, которые водителю придётся выполнять вручную (кроме «включить радио»)
+      const easy = all.filter(({ o }) => (!o.request || o.request === "radioOn") && o.mood >= 0);
+      const list = easy.length ? easy : [...all].sort((a, b) => b.o.mood - a.o.mood).slice(0, 1);
+      c = this.karma() >= 12 ? list.reduce((a, b) => (b.o.mood > a.o.mood ? b : a)) : pick(list);
+    }
     this.choose(c.i);
     if (c.o.request) {
       // радио включается само, обещание сразу выполнено
@@ -483,26 +384,29 @@ export class Dialogue {
     const last = this.said.get(key);
     const wait = key === "crash" || key === "ped" ? 4 : key === "smooth" ? 30 : 45;
     if (last !== undefined && this.time - last < wait) return;
-    if (!line.important && this.cooldown > 0) return;
+    if (!line.important && (this.cooldown > 0 || this.options.length || this.queue.length || Math.random() > 0.35)) return;
     if (line.chance && Math.random() > line.chance) return;
     this.said.set(key, this.time);
-    this.cooldown = 7;
+    this.cooldown = 14;
+    this.beatT = Math.max(this.beatT, 8);
     let mood = line.mood ?? 0;
     if (this.type === "hurry" && (key === "speed" || key === "turn")) mood = 3;
     if ((this.type === "careful" || this.type === "party") && mood < 0) mood *= 1.3;
     this.mood = Math.max(0, Math.min(100, this.mood + mood));
     this.queue = this.queue.filter((q) => !q.options);
     this.options = [];
-    this.pax(pick(line.by?.[this.type] ?? [...line.text, ...(EXTRA_LINES[key] ?? []), ...(MORE_LINES[key] ?? [])]), 0.35, line.options);
+    this.pax(pick(byGender(line.by?.[this.type] ?? [...line.text, ...(EXTRA_LINES[key] ?? []), ...(MORE_LINES[key] ?? [])], this.name)), 0.35, line.options);
   }
 
   finish(stars: number, tip: number) {
     this.queue = [];
     this.options = [];
-    this.aboard = false;
     this.done = true;
     this.request = null;
-    this.push("pax", pick([...BYE[stars - 1], ...EXTRA_BYE[stars - 1], ...MORE_BYE[stars - 1]]) + (tip > 0 ? " Вот вам на кофе." : ""));
+    const own = this.trip ? (stars >= 4 ? this.trip.end[0] : stars <= 2 ? this.trip.end[1] : null) : null;
+    this.aboard = true;
+    this.push("pax", (own ?? pick(byGender([...BYE[stars - 1], ...EXTRA_BYE[stars - 1], ...MORE_BYE[stars - 1]], this.name))) + (tip > 0 ? " Вот вам на кофе." : ""));
+    this.aboard = false;
     if (tip > 0) this.push("sys", `Чаевые: +${tip} ₽`);
   }
 
@@ -516,6 +420,7 @@ export class Dialogue {
     this.aboard = false;
     this.done = false;
     this.request = null;
+    this.trip = null;
   }
 
   update(dt: number, ctx: { speed: number; radioOn: boolean; radioChanges: number }) {
@@ -527,17 +432,18 @@ export class Dialogue {
       this.announced = q;
       this.onUpcoming(q.from ?? "pax", q.text, this.name);
     }
-    if (q && (q.delay -= dt) <= 0) {
+    if (q && !(q.options && this.options.length) && (q.delay -= dt) <= 0) {
       this.queue.shift();
       this.push(q.from ?? "pax", q.text);
       if (q.options) {
         this.options = q.options;
-        this.optionsT = 16;
+        this.optionsT = 20;
       }
     }
     if (this.options.length) {
       this.optionsT -= dt;
-      if (this.auto && !this.story && this.optionsT < 13.8) this.autoChoose();
+      if (this.selfAnswering && this.optionsT < 15.5) this.autoChoose();
+      else if (this.auto && !this.story && this.optionsT < 15) this.autoChoose();
       else if (this.optionsT <= 0 && !this.story) this.options = [];
     }
     if (!this.name || this.done) return;
@@ -546,37 +452,19 @@ export class Dialogue {
     if (!this.aboard) {
       // переписка, пока клиент ждёт машину
       this.waited += dt;
-      if ((this.waitT -= dt) <= 0 && idle && this.waited < 120) {
-        const long = this.waited > 55;
-        this.pax(long ? pick(["Вы скоро?", "Я всё ещё жду…", "Вы там не заблудились?"]) : (this.lines.pop() ?? "Жду"), 0.8);
-        this.waitT = 17 + Math.random() * 10;
+      if (this.trip && (this.waitT -= dt) <= 0 && idle && this.waited < 120) {
+        this.pax(this.waited > 55 ? "Вы там не заблудились? Я всё ещё жду." : this.trip.wait[1], 0.8);
+        this.waitT = 34;
       }
       return;
     }
 
-    // между темами: мысли вслух, погода и ворчание водителя
-    if ((this.ambient.t -= dt) <= 0 && idle && this.cooldown <= 0) {
-      this.ambient.t = 22 + Math.random() * 14;
-      const { weather, hour } = this.ambient;
-      const r = Math.random();
-      if (r < 0.4) this.pax(pick(MONOLOGUES[this.type]), 0.6);
-      else if (r < 0.65) this.pax(pick(WEATHER_TALK[weather]), 0.6);
-      else {
-        const mood = weather === "snow" ? "snow" : weather === "rain" || weather === "storm" ? "wet" : hour >= 21 || hour < 6 ? "night" : "day";
-        this.queue.push({ from: "me", text: pick(DRIVER_THOUGHTS[mood]), delay: 0.6 });
-      }
-      return;
-    }
-    if ((this.threadT -= dt) <= 0 && idle && this.cooldown <= 0) {
-      if (Math.random() < 0.3) {
-        const [q, answers] = pick(DRIVER_TALK);
-        this.push("me", q);
-        this.pax(pick(answers), 1.4);
-      } else {
-        const th = this.threads.pop();
-        if (th) this.pax(th.q, 0.8, th.options);
-      }
-      this.threadT = 13 + Math.random() * 9;
+    // следующая часть того же сюжета — после паузы, когда прошлая договорена
+    const part = this.trip?.beats[this.beat];
+    if (part && idle && (this.beatT -= dt) <= 0) {
+      this.beat++;
+      this.beatT = 8;
+      this.pax(part.say, 0.6, part.replies.map((q) => ({ label: q.label, answer: q.answer, mood: q.mood })));
     }
 
     const r = this.request;

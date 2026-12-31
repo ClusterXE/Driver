@@ -12,6 +12,8 @@ import Radio from "./components/Radio";
 import TrophyRoom from "./components/TrophyRoom";
 import Settings from "./components/Settings";
 import Shop from "./components/Shop";
+import { RaceHud, StreetDock, Workshop } from "./components/Street";
+import { Fit } from "./components/Fit";
 import { Game } from "./game/engine";
 
 const noop = () => () => {};
@@ -21,7 +23,8 @@ function Pause({ game }: { game: Game }) {
   const [settings, setSettings] = useState(false);
   const item = "fz-tile w-full px-4 py-3 text-left text-lg font-bold uppercase tracking-wide";
   return (
-    <div className="absolute inset-0 z-40 flex overflow-y-auto bg-black/85 p-5 text-white backdrop-blur-sm sm:p-10">
+    <div className="absolute inset-0 z-40 bg-black/85 p-4 text-white backdrop-blur-sm sm:p-8">
+      <Fit className="h-full">
       <div className="m-auto flex w-full max-w-4xl flex-col gap-6 md:flex-row">
         <div className="fz-in w-full shrink-0 space-y-1 md:w-64">
           <h2 className="fz-title mb-3 border-b-4 border-white pb-1 text-4xl">Пауза</h2>
@@ -36,6 +39,7 @@ function Pause({ game }: { game: Game }) {
           </div>
         )}
       </div>
+      </Fit>
     </div>
   );
 }
@@ -71,9 +75,12 @@ export default function App() {
         <>
           {!cine && (
             <>
-              <Phone game={game} />
+              {!game.races.active && <Phone game={game} />}
               <LevelBadge game={game} />
               <Radio game={game} />
+              <StreetDock game={game} touch={touch} />
+              <RaceHud game={game} />
+              {game.races.workshopOpen && <Workshop game={game} />}
               <Hud game={game} touch={touch} />
               <Chat game={game} touch={touch} />
               {game.shopOpen && <Shop game={game} />}

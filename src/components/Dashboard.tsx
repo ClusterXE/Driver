@@ -148,6 +148,17 @@ export default function Dashboard({ game, touch }: { game: Game; touch: boolean 
           <Meter label="Кузов" value={save.health} blink={save.health < 25} />
           <Meter label="Нитро" value={(game.nitro / game.nitroCap) * 100} />
         </div>
+        {!touch && (
+          <button
+            title="Удерживайте: дрифт с дымом (F)"
+            className="pointer-events-auto mt-1 w-full border border-white/25 bg-neutral-800 py-1 text-[12px] font-bold uppercase tracking-widest text-white"
+            onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); if (game.control === "turns") game.setControl("full"); game.setKey("KeyF", true); }}
+            onPointerUp={(e) => { game.setKey("KeyF", false); e.currentTarget.blur(); }}
+            onPointerCancel={() => game.setKey("KeyF", false)}
+          >
+            Дрифт · F
+          </button>
+        )}
       </div>
     </>
   );

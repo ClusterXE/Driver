@@ -7,11 +7,12 @@ import { mountPreview } from "../game/preview";
 import { tierLevel } from "../game/progress";
 import { CONTRACTS, DISTRICTS, contractReward } from "../game/tycoon";
 import { Btn, money } from "./ui";
+import { Paged } from "./Fit";
 
 function Preview({ kind, level = 1 }: { kind: string; level?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => mountPreview(ref.current!, kind, level), [kind, level]);
-  return <canvas ref={ref} className="h-36 w-full shrink-0 bg-[radial-gradient(ellipse_at_50%_90%,rgba(74,74,74,.28),rgba(165,165,165,.08)_55%,transparent)] object-contain" />;
+  return <canvas ref={ref} className="h-28 w-full shrink-0 bg-[radial-gradient(ellipse_at_50%_90%,rgba(74,74,74,.28),rgba(165,165,165,.08)_55%,transparent)] object-contain" />;
 }
 
 function Card({ kind, level, title, desc, tag, children }: { kind: string; level?: number; title: string; desc: string; tag?: string; children: ReactNode }) {
@@ -88,39 +89,14 @@ export default function Shop({ game }: { game: Game }) {
   const promo = promoCost(s.level);
   const income = game.passiveIncome + s.drivers.reduce((a, d) => a + driverIncome(d), 0);
   const r = game.rank;
-  return (
-    <div className="absolute inset-0 z-30 flex flex-col bg-[linear-gradient(115deg,#0d0d0d_55%,#131313)] text-white">
-      <header className="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 pt-3 sm:px-8">
-        <div className="text-2xl font-black uppercase italic">Империя</div>
-        <div className="text-[13px]"><b className="italic">{r.title}</b> · тариф +{Math.round((r.bonus - 1) * 100)}%</div>
-        <div className="ml-auto flex items-center gap-4">
-          <b className="text-lg italic tabular-nums">{money(s.money)}</b>
-          <b className="text-[13px] tabular-nums text-emerald-300">+{money(income)}/ч</b>
-          <Btn className="!px-3 !py-2" onClick={() => game.setShop(false)}>Закрыть</Btn>
-        </div>
-      </header>
-      <nav className="mt-2 flex gap-1 overflow-x-auto border-b border-white/10 px-4 sm:px-8">
-        {PAGES.map(([id, name]) => (
-          <button key={id} onClick={(e) => { setPage(id); e.currentTarget.blur(); }}
-            className={`whitespace-nowrap border-b-4 px-3 py-2 text-[13px] font-black uppercase italic ${page === id ? "border-accent-500 text-white" : "border-transparent text-slate-400 hover:text-white"}`}>{name}</button>
-        ))}
-      </nav>
-      <div className="flex flex-wrap items-center gap-1 px-4 py-2 sm:px-8">
-        {(page === "biz" || page === "tune" || page === "district") && FILTERS.map(([id, name]) => <Btn key={id} tone={filter === id ? "accent" : "ghost"} onClick={() => setFilter(id)}>{name}</Btn>)}
-        <div className="ml-auto flex items-center gap-2 text-[12px]">
-          {s.promo > 0 ? <b className="text-emerald-300">Акция: ещё {Math.ceil(s.promo / 60)} ч</b> : <Btn disabled={s.money < promo} onClick={() => game.startPromo()}>Акция за {money(promo)}</Btn>}
-        </div>
-      </div>
-      <div className="grid min-h-0 flex-1 auto-rows-max grid-cols-1 gap-3 overflow-y-auto px-4 pb-6 sm:grid-cols-2 sm:px-8 lg:grid-cols-3 2xl:grid-cols-4">
-        {page === "biz" && (
-          <>
-            {filter !== "can" && <LevelCard game={game} item={OFFICE_ITEM} level={s.office + 1} onBuy={() => game.upgradeOffice()} />}
-            {BUSINESS.filter((b) => show(s.business[b.id], b.cost)).map((b) => <LevelCard key={b.id} game={game} item={b} level={s.business[b.id]} onBuy={() => game.buyBusiness(b.id)} />)}
-          </>
-        )}
-        {page === "tune" && UPGRADES.filter((u) => show(s.upgrades[u.id], u.cost)).map((u) => <LevelCard key={u.id} game={game} item={u} level={s.upgrades[u.id]} onBuy={() => game.buyUpgrade(u.id)} />)}
-        {page === "district" && DISTRICTS.filter((d) => show(s.districts[d.id] ?? 0, d.cost)).map((d) => <LevelCard key={d.id} game={game} item={d} level={s.districts[d.id] ?? 0} onBuy={() => game.buyDistrict(d.id)} />)}
-        {page === "contract" && s.contracts.map((active) => {
+  const cards: ReactNode[] = [];
+  if (page === "biz") {
+    if (filter !== "can") cards.push(<LevelCard key="office" game={game} item={OFFICE_ITEM} level={s.office + 1} onBuy={() => game.upgradeOffice()} />);
+    cards.push(...BUSINESS.filter((b) => show(s.business[b.id], b.cost)).map((b) => <LevelCard key={b.id} game={game} item={b} level={s.business[b.id]} onBuy={() => game.buyBusiness(b.id)} />));
+  }
+  if (page === "tune") cards.push(...UPGRADES.filter((u) => show(s.upgrades[u.id], u.cost)).map((u) => <LevelCard key={u.id} game={game} item={u} level={s.upgrades[u.id]} onBuy={() => game.buyUpgrade(u.id)} />));
+  if (page === "district") cards.push(...DISTRICTS.filter((d) => show(s.districts[d.id] ?? 0, d.cost)).map((d) => <LevelCard key={d.id} game={game} item={d} level={s.districts[d.id] ?? 0} onBuy={() => game.buyDistrict(d.id)} />));
+  if (page === "contract") cards.push(...s.contracts.map((active) => {
           const def = CONTRACTS.find((q) => q.id === active.id)!;
           const done = Math.max(0, Math.min(def.goal, Math.floor(def.stat(s) - active.from)));
           return (
@@ -132,8 +108,8 @@ export default function Shop({ game }: { game: Game }) {
               ) : <Note>В работе</Note>}
             </Card>
           );
-        })}
-        {page === "combo" && SYNERGIES.map((syn) => {
+        }));
+  if (page === "combo") cards.push(...SYNERGIES.map((syn) => {
           const on = synergyOn(s.business, syn);
           const first = Object.keys(syn.need)[0];
           return (
@@ -148,26 +124,47 @@ export default function Shop({ game }: { game: Game }) {
               {!on && <Btn className="mt-auto py-2" onClick={() => setPage("biz")}>К бизнесам</Btn>}
             </Card>
           );
-        })}
-        {page === "fleet" && (
-          <>
-            {s.drivers.map((d, i) => (
-              <Card key={d.name} kind="driver" title={d.name} desc={`$навык {d.skill}/5 · ${driverIncome(d)} ₽/ч · принёс ${money(d.earned)}`} tag={`${d.skill} LVL`}>
+        }));
+  if (page === "fleet") {
+    cards.push(...s.drivers.map((d, i) => (
+              <Card key={d.name} kind="driver" title={d.name} desc={`навык ${d.skill}/5 · ${driverIncome(d)} ₽/ч · принёс ${money(d.earned)}`} tag={`${d.skill} LVL`}>
                 {d.skill < 5 ? <Buy game={game} cost={d.skill * 2000} onClick={() => game.trainDriver(i)} label="Обучить" /> : <Note tone="text-emerald-300">Мастер</Note>}
               </Card>
-            ))}
-            {s.drivers.length < slots ? (
-              <Card kind="driver" title="Новый водитель" desc={`Свободно мест: ${slots - s.drivers.length}. Расходы в сутки: ${money(LICENSE_DAILY + (s.drivers.length + 1) * DRIVER_DAILY)}.`}>
+            )));
+    cards.push(s.drivers.length < slots ? (
+              <Card key="more" kind="driver" title="Новый водитель" desc={`Свободно мест: ${slots - s.drivers.length}. Расходы в сутки: ${money(LICENSE_DAILY + (s.drivers.length + 1) * DRIVER_DAILY)}.`}>
                 <Buy game={game} cost={hireCost(s.drivers.length)} onClick={() => game.hireDriver()} label="Нанять" />
               </Card>
             ) : (
-              <Card kind="office" level={Math.min(3, s.office + 2)} title="Мест нет" desc="Расширьте офис на вкладке «Бизнес».">
+              <Card key="more" kind="office" level={Math.min(3, s.office + 2)} title="Мест нет" desc="Расширьте офис на вкладке «Бизнес».">
                 <Btn className="mt-auto w-full py-2" onClick={() => setPage("biz")}>К офису</Btn>
               </Card>
-            )}
-          </>
-        )}
+            ));
+  }
+  return (
+    <div className="absolute inset-0 z-30 flex flex-col bg-[linear-gradient(115deg,#0d0d0d_55%,#131313)] text-white">
+      <header className="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 pt-3 sm:px-8">
+        <div className="text-2xl font-black uppercase italic">Империя</div>
+        <div className="text-[13px]"><b className="italic">{r.title}</b> · тариф +{Math.round((r.bonus - 1) * 100)}%</div>
+        <div className="ml-auto flex items-center gap-4">
+          <b className="text-lg italic tabular-nums">{money(s.money)}</b>
+          <b className="text-[13px] tabular-nums text-emerald-300">+{money(income)}/ч</b>
+          <Btn className="!px-3 !py-2" onClick={() => game.setShop(false)}>Закрыть</Btn>
+        </div>
+      </header>
+      <nav className="mt-2 flex flex-wrap gap-1 border-b border-white/10 px-4 sm:px-8">
+        {PAGES.map(([id, name]) => (
+          <button key={id} onClick={(e) => { setPage(id); e.currentTarget.blur(); }}
+            className={`whitespace-nowrap border-b-4 px-3 py-2 text-[13px] font-black uppercase italic ${page === id ? "border-accent-500 text-white" : "border-transparent text-slate-400 hover:text-white"}`}>{name}</button>
+        ))}
+      </nav>
+      <div className="flex flex-wrap items-center gap-1 px-4 py-2 sm:px-8">
+        {(page === "biz" || page === "tune" || page === "district") && FILTERS.map(([id, name]) => <Btn key={id} tone={filter === id ? "accent" : "ghost"} onClick={() => setFilter(id)}>{name}</Btn>)}
+        <div className="ml-auto flex items-center gap-2 text-[12px]">
+          {s.promo > 0 ? <b className="text-emerald-300">Акция: ещё {Math.ceil(s.promo / 60)} ч</b> : <Btn disabled={s.money < promo} onClick={() => game.startPromo()}>Акция за {money(promo)}</Btn>}
+        </div>
       </div>
+      <Paged className="flex-1 px-4 pb-3 sm:px-8" minW={270} itemH={350} items={cards} resetKey={page + filter} />
     </div>
   );
 }

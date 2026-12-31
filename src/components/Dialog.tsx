@@ -1,4 +1,5 @@
 import type { Game } from "../game/engine";
+import { Fit } from "./Fit";
 
 /** Окно разговора с выбором ответа: поддержка, вызовы на задания, развязки расследований */
 export default function Dialog({ game }: { game: Game }) {
@@ -10,7 +11,8 @@ export default function Dialog({ game }: { game: Game }) {
           <span className="h-10 w-1.5 bg-white" />
           <b className="text-sm">{d.title}</b>
         </header>
-        <div className="flex min-h-0 flex-col gap-2 overflow-y-auto p-4 text-[13px] leading-snug">
+        <Fit auto className="max-h-[52vh] shrink">
+        <div className="flex flex-col gap-2 p-4 text-[13px] leading-snug">
           {d.lines.map((l, i) =>
             l.from === "sys" ? (
               <div key={i} className="self-center rounded-lg bg-white/[.05] px-3 py-1.5 text-center text-[12px] text-accent-200">{l.text}</div>
@@ -19,6 +21,7 @@ export default function Dialog({ game }: { game: Game }) {
             ),
           )}
         </div>
+        </Fit>
         <div className="flex shrink-0 flex-col gap-1.5 border-t border-white/10 p-3">
           {d.options.map((o, i) => (
             <button key={o.label} onClick={(e) => { e.currentTarget.blur(); game.pickDialog(i); }} className="flex items-center gap-2 rounded-xl bg-white/[.05] px-3 py-2 text-left text-[12px] ring-1 ring-inset ring-white/10 hover:bg-white/10">

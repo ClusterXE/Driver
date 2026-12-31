@@ -19,7 +19,7 @@ export const RING_Y = 3.6;
 export const RING_R = 2.8;
 
 const CONFETTI = 600;
-const SKIDS = 700;
+const SKIDS = 1400;
 const PUFFS = 80;
 
 export class Stunts {
@@ -156,10 +156,11 @@ export class Stunts {
     }
   }
 
-  skid(x: number, z: number, h: number) {
-    for (const s of [-0.8, 0.8]) {
-      const px = x - Math.sin(h) * 1.3 + Math.cos(h) * s;
-      const pz = z - Math.cos(h) * 1.3 - Math.sin(h) * s;
+  skid(x: number, z: number, h: number, pair = true) {
+    for (const s of pair ? [-0.8, 0.8] : [0]) {
+      const back = pair ? 1.3 : 0;
+      const px = x - Math.sin(h) * back + Math.cos(h) * s;
+      const pz = z - Math.cos(h) * back - Math.sin(h) * s;
       this.d.position.set(px, height(px, pz) + 0.2, pz);
       this.d.rotation.set(0, h, 0);
       this.d.scale.setScalar(1);
@@ -168,6 +169,24 @@ export class Stunts {
       this.skidNext = (this.skidNext + 1) % SKIDS;
       this.skidCount = Math.min(SKIDS, this.skidCount + 1);
     }
+    this.skids.count = this.skidCount;
+    this.skids.instanceMatrix.needsUpdate = true;
+  }
+
+  /** сплошная полоса резины между двумя положениями колеса */
+  streak(ax: number, az: number, bx: number, bz: number) {
+    const len = Math.hypot(bx - ax, bz - az);
+    if (len < 0.05 || len > 3) return;
+    const x = (ax + bx) / 2;
+    const z = (az + bz) / 2;
+    this.d.position.set(x, height(x, z) + 0.2, z);
+    this.d.rotation.set(0, Math.atan2(bx - ax, bz - az), 0);
+    this.d.scale.set(1, 1, (len + 0.06) / 0.9);
+    this.d.updateMatrix();
+    this.d.scale.setScalar(1);
+    this.skids.setMatrixAt(this.skidNext, this.d.matrix);
+    this.skidNext = (this.skidNext + 1) % SKIDS;
+    this.skidCount = Math.min(SKIDS, this.skidCount + 1);
     this.skids.count = this.skidCount;
     this.skids.instanceMatrix.needsUpdate = true;
   }

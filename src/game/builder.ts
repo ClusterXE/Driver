@@ -28,6 +28,7 @@ export class Builder {
   private chunks = new Map<string, Buf>();
   private inst = new Map<string, { name: string; m: THREE.Matrix4[]; tint: number[] }>();
   private dummy = new THREE.Object3D();
+  private boxes = 0;
 
   private buf(x: number, z: number, ground: boolean) {
     const k = `${ground ? "g" : "s"}|${Math.floor(x / CHUNK)}|${Math.floor(z / CHUNK)}`;
@@ -68,9 +69,12 @@ export class Builder {
     const co = Math.cos(rot);
     const si = Math.sin(rot);
     const p = (x: number, y: number, z: number): P3 => [cx + x * co + z * si, y, cz - x * si + z * co];
-    const hx = sx / 2;
-    const hz = sz / 2;
-    const y1 = y0 + sy;
+    // Соседние блоки крыш часто имеют совпадающие грани и «мерцают» (z-fighting):
+    // даём каждому блоку чуть свой размер, чтобы плоскости никогда не совпадали.
+    const eps = (this.boxes++ % 7) * 0.004;
+    const hx = sx / 2 + eps;
+    const hz = sz / 2 + eps;
+    const y1 = y0 + sy + eps;
     const q = (a: P3, b: P3, c: P3, d: P3) => this.quad(a, b, c, d, color, layer, false, 1 / 3);
     q(p(-hx, y1, -hz), p(-hx, y1, hz), p(hx, y1, hz), p(hx, y1, -hz));
     q(p(-hx, y0, hz), p(hx, y0, hz), p(hx, y1, hz), p(-hx, y1, hz));
@@ -100,9 +104,11 @@ export class Builder {
     // мусорки, скамейки и прочая мелочь не должны оказываться на дорогах
     if (y < 7 && CLUTTER.test(name) && onCarriageway(x, z)) return;
     const base = isKay(name) ? 5 : 1;
+    // то же для моделей: вплотную стоящие крыши не должны лежать в одной плоскости
+    const eps = 1 + (this.boxes++ % 5) * 0.0012;
     this.dummy.position.set(x, y, z);
     this.dummy.rotation.set(0, rot, 0);
-    this.dummy.scale.set(base * scale, base * scale * sy, base * scale);
+    this.dummy.scale.set(base * scale * eps, base * scale * sy * eps, base * scale * eps);
     this.dummy.updateMatrix();
     const k = `${name}|${Math.floor(x / CHUNK)}|${Math.floor(z / CHUNK)}`;
     let l = this.inst.get(k);

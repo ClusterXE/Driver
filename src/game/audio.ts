@@ -13,6 +13,7 @@ const STATIONS = [
   { name: "Cozy FM", freq: "92.4", files: [...TRACKS].sort(() => Math.random() - 0.5) },
   { name: "Cozy Утро", freq: "95.1", files: playlist("Wildflowers By The River", "Ducks In A Pond", "Sheep", "Pineapple Under The Sea") },
   { name: "Cozy Вечер", freq: "99.8", files: playlist("Evening Harmony", "Floating Dream", "What Clouds Are Made Of", "Fabric Of Life") },
+  { name: "Cozy Улица", freq: "108.0", race: true, files: playlist("Pineapple Under The Sea", "Ducks In A Pond", "Wildflowers By The River") },
   { name: "Cozy Дрёма", freq: "104.5", files: playlist("Floating Dream", "What Clouds Are Made Of", "Sheep") },
 ].filter((s) => s.files.length);
 
@@ -29,6 +30,13 @@ export class GameAudio {
   private player = typeof Audio !== "undefined" ? new Audio() : null;
   private track = 0;
   private ducked = false;
+
+  private screechGain: GainNode | null = null;
+  private screechTone: BiquadFilterNode | null = null;
+  /** вторая дорожка из того же набора: сцена уличного концерта и гонки */
+  private stage = typeof Audio !== "undefined" ? new Audio() : null;
+  private stageLevel = 0;
+  private before: { station: number; track: number; playing: boolean } | null = null;
 
   station = 0;
   playing = false;
@@ -52,7 +60,67 @@ export class GameAudio {
   /** приглушить музыку, пока кто-то говорит */
   duck(on: boolean) {
     this.ducked = on;
-    if (this.player) this.player.volume = this.volume * (on ? 0.25 : 1);
+    this.mix();
+  }
+
+  private mix() {
+    const base = this.volume * (this.ducked ? 0.25 : 1);
+    if (this.player) this.player.volume = base * (1 - this.stageLevel * 0.85);
+    if (this.stage) this.stage.volume = Math.min(1, base * this.stageLevel);
+  }
+
+  /** живая музыка рядом: чем ближе сцена, тем громче (треки только из набора игры) */
+  setStage(level: number) {
+    const k = this.before ? 0 : Math.max(0, Math.min(1, level));
+    if (Math.abs(k - this.stageLevel) < 0.02 && !(k === 0 && this.stageLevel > 0)) return;
+    this.stageLevel = k;
+    if (this.stage) {
+      if (k > 0 && this.stage.paused) {
+        const t = TRACKS.find((q) => q.name === "Pineapple Under The Sea") ?? TRACKS[0];
+        if (!this.stage.getAttribute("src")) this.stage.src = t.url;
+        this.stage.loop = true;
+        this.stage.muted = this.muted;
+        void this.stage.play().catch(() => {});
+      } else if (k === 0) this.stage.pause();
+    }
+    this.mix();
+  }
+
+  /** гоночная подборка: тот же набор, бодрее темп; после финиша радио возвращается */
+  raceMusic(on: boolean) {
+    if (!this.player) return;
+    if (on && !this.before) {
+      this.setStage(0);
+      this.before = { station: this.station, track: this.track, playing: this.playing };
+      this.station = STATIONS.findIndex((s) => s.race);
+      this.track = Math.floor(Math.random() * STATIONS[this.station].files.length);
+      this.playing = true;
+      this.player.removeAttribute("src");
+      this.apply();
+      this.player.playbackRate = 1.14;
+    } else if (!on && this.before) {
+      Object.assign(this, this.before);
+      this.before = null;
+      this.player.removeAttribute("src");
+      this.apply();
+      this.player.playbackRate = 1;
+    }
+  }
+
+  /** визг шин, 0..1 */
+  screech(k: number) {
+    if (!this.ctx || !this.screechGain || !this.screechTone) return;
+    const t = this.ctx.currentTime;
+    this.screechGain.gain.setTargetAtTime(k * 0.16, t, 0.05);
+    this.screechTone.frequency.setTargetAtTime(1150 + k * 500 + Math.sin(t * 23) * 140, t, 0.03);
+  }
+
+  honk(vol: number) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const v = 0.1 * Math.max(0.2, Math.min(1, vol));
+    for (const [at, dur] of [[0, 0.18], [0.24, 0.42]])
+      for (const f of [330, 415]) this.tone(f, t + at, dur, "square", v, this.sfx, 1800);
   }
 
   init() {
@@ -97,10 +165,22 @@ export class GameAudio {
     rain.connect(hp).connect(this.rainGain).connect(this.sfx);
     rain.start();
 
+    const squeal = ctx.createBufferSource();
+    squeal.buffer = this.noise;
+    squeal.loop = true;
+    this.screechTone = ctx.createBiquadFilter();
+    this.screechTone.type = "bandpass";
+    this.screechTone.Q.value = 9;
+    this.screechGain = ctx.createGain();
+    this.screechGain.gain.value = 0;
+    squeal.connect(this.screechTone).connect(this.screechGain).connect(this.sfx);
+    squeal.start();
+
     if (this.player) this.player.onended = () => this.nextTrack();
   }
 
   dispose() {
+    this.stage?.pause();
     this.player?.pause();
     void this.ctx?.close();
     this.ctx = null;
@@ -110,12 +190,13 @@ export class GameAudio {
     this.muted = m;
     if (this.ctx) this.master.gain.value = m ? 0 : 1;
     if (this.player) this.player.muted = m;
+    if (this.stage) this.stage.muted = m;
   }
 
   setVolume(v: number) {
     this.volume = v;
     if (this.ctx) this.music.gain.value = v * 0.5;
-    if (this.player) this.player.volume = v * (this.ducked ? 0.25 : 1);
+    this.mix();
   }
 
   toggle() {
@@ -149,7 +230,7 @@ export class GameAudio {
     const files = STATIONS[this.station]?.files;
     if (this.playing && files) {
       if (!this.player.getAttribute("src")) this.player.src = files[this.track].url;
-      this.player.volume = this.volume * (this.ducked ? 0.25 : 1);
+      this.mix();
       this.player.muted = this.muted;
       void this.player.play().catch(() => {});
     } else this.player.pause();
@@ -199,6 +280,7 @@ export class GameAudio {
     if (!this.ctx) return;
     this.engineGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
     this.rainGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
+    this.screech(0);
   }
 
   play(kind: "order" | "horn" | "crash" | "cash" | "bad" | "door" | "thunder" | "train" | "msg" | "pop" | "shot" | "siren" | "nitro" | "boom" | "zap" | "level" | "roar" | "news") {

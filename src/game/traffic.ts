@@ -48,6 +48,12 @@ export interface Npc {
   /** добавка к половине длины и точки столкновения вдоль кузова */
   len: number;
   offs: number[];
+  /** сколько секунд водитель стоит за игроком */
+  stuck?: number;
+  honked?: number;
+  /** сторона объезда (1 — слева, -1 — справа) и текущее смещение от полосы */
+  pass?: number;
+  side?: number;
 }
 
 interface Point {
@@ -77,6 +83,24 @@ export class Traffic {
   private barriers: Barrier[];
   /** ограничение скорости из-за пробок и аварий */
   limit: (x: number, z: number, heading: number) => number = () => Infinity;
+  /** гудок водителя, которому мешает игрок */
+  onHonk: (car: Npc) => void = () => {};
+  /** на время гонок город пуст */
+  private empty = false;
+
+  get hidden() {
+    return this.empty;
+  }
+  setHidden(v: boolean) {
+    this.empty = v;
+    this.group.visible = !v;
+    this.locks.clear();
+    this.trainActive = false;
+    this.train.visible = false;
+    this.trainWait = 40;
+    this.closed.clear();
+    for (const b of this.barriers) for (const w of b.walls) w.off = true;
+  }
 
   constructor(scene: THREE.Scene, barriers: Barrier[]) {
     this.barriers = barriers;
@@ -276,6 +300,7 @@ export class Traffic {
 
   update(dt: number, time: number, player: Point, people: Point[], night: number, onHorn: () => void) {
     this.glow.opacity = night * 0.22;
+    if (this.empty) return;
     this.updateTrain(dt, time, onHorn);
     for (const b of this.boats) {
       b.x += b.v * dt;
@@ -317,10 +342,38 @@ export class Traffic {
           blocked = true;
         }
       };
-      if (c.ghost <= 0) {
-        check(player, 14);
-        for (const o of this.cars) if (o !== c) check(o, 12);
+      // стоящий игрок: сначала гудим, потом объезжаем
+      const pdx = player.x - c.x;
+      const pdz = player.z - c.z;
+      const pAhead = pdx * fx + pdz * fz;
+      const pLeft = pdx * fz - pdz * fx;
+      const inWay = pAhead > 0 && pAhead < 11 && Math.abs(pLeft) < 2.3;
+      const still = Math.abs((player as { speed?: number }).speed ?? 0) < 0.8;
+      if (!c.pass) {
+        if (still && inWay && c.speed < 1) {
+          c.stuck = (c.stuck ?? 0) + dt;
+          if (c.stuck > 0.9 && !c.honked) {
+            c.honked = 1;
+            this.onHonk(c);
+          }
+          if (c.stuck > 2.2 && c.honked === 1) {
+            c.honked = 2;
+            this.onHonk(c);
+          }
+          if (c.stuck > 3.4) c.pass = pLeft > 0.4 ? -1 : 1;
+        } else {
+          c.stuck = 0;
+          c.honked = 0;
+        }
+      } else if (pAhead < -(6 + c.len) || Math.hypot(pdx, pdz) > 18 || (!still && pAhead > 0)) {
+        c.pass = 0;
+        c.stuck = 0;
+        c.honked = 0;
       }
+      if (c.ghost <= 0) for (const o of this.cars) if (o !== c && !c.pass) check(o, 12);
+      // игрока не проезжают насквозь: мимо только по соседней полосе
+      if (!c.pass) check(player, 14);
+      else target = Math.min(target, Math.abs((c.side ?? 0)) > 2.6 || pAhead > 6 ? 4.5 : 1.6);
       for (const p of people) check(p, 11);
       target = Math.min(target, this.limit(c.x, c.z, c.heading));
 
@@ -374,9 +427,12 @@ export class Traffic {
         c.leg = next;
       }
       const p = c.path.at(c.path.d);
-      c.x = p.x;
-      c.z = p.z;
-      c.heading = p.h;
+      const want = (c.pass ?? 0) * 3.7;
+      c.side = (c.side ?? 0) + (want - (c.side ?? 0)) * Math.min(1, dt * (c.speed > 0.3 ? 2.2 : 0.4));
+      if (Math.abs(c.side) < 0.02 && !c.pass) c.side = 0;
+      c.x = p.x + Math.cos(p.h) * c.side;
+      c.z = p.z - Math.sin(p.h) * c.side;
+      c.heading = p.h + (want - c.side) * 0.09;
       const y = height(c.x, c.z);
       c.mesh.group.position.set(c.x, y + 0.02, c.z);
       c.mesh.group.rotation.set(-Math.atan2(height(c.x + fx * 1.5, c.z + fz * 1.5) - height(c.x - fx * 1.5, c.z - fz * 1.5), 3), c.heading, 0, "YXZ");

@@ -52,9 +52,10 @@ export default function Hud({ game, touch }: { game: Game; touch: boolean }) {
   const bar = "fz-tile bg-black/70 px-2.5 py-1 text-[11px] font-bold uppercase text-white";
   return (
     <>
-      <div className="pointer-events-none absolute left-3 top-[76px] z-[5] flex flex-col items-start gap-1 max-[960px]:top-[238px] [@media(max-height:560px)]:!top-[64px] [@media(max-height:560px)]:max-w-[200px]">
+      <div className="pointer-events-none absolute left-3 top-[76px] z-[15] flex flex-col items-start gap-1 max-[960px]:top-[238px] [@media(max-height:560px)]:!top-[64px] [@media(max-height:560px)]:max-w-[200px]">
         {game.toasts.map((t) => (
-          <div key={t.id} className={`fz-in max-w-[262px] border-l-4 bg-black/85 py-1.5 pl-2 pr-3 text-[12px] text-white ${t.tone === "good" ? "border-white" : t.tone === "bad" ? "border-neutral-600" : "border-neutral-400"}`}>
+          <div key={t.id} className={`fz-in max-w-[262px] border-l-4 bg-black/85 py-1.5 pl-2 pr-3 text-[12px] text-white ${t.tone === "warn" ? "border-y border-r border-white !bg-black" : t.tone === "good" ? "border-white" : t.tone === "bad" ? "border-neutral-600" : "border-neutral-400"}`}>
+            {t.tone === "warn" && <div className="fz-label !text-white">Уведомление</div>}
             {t.text}
           </div>
         ))}
@@ -80,7 +81,7 @@ export default function Hud({ game, touch }: { game: Game; touch: boolean }) {
         </div>
       )}
 
-      {game.challenges.near && !game.challenges.active && <ChallengePrompt game={game} />}
+      {game.challenges.near && !game.challenges.active && !game.races.active && <ChallengePrompt game={game} />}
       {game.school && <SchoolCard game={game} />}
 
       <div className="pointer-events-none absolute right-3 top-[86px] z-10 flex w-60 flex-col items-end gap-1 text-white max-[960px]:right-1 max-[960px]:top-[238px]">
@@ -114,7 +115,8 @@ export default function Hud({ game, touch }: { game: Game; touch: boolean }) {
           </div>
           <div className="absolute bottom-4 right-3 z-20 flex items-end gap-2">
             <Hold game={game} code="ShiftLeft" className="!h-14 !w-14 !text-sm font-black">NOS</Hold>
-            <Hold game={game} code="Space" className="!h-14 !w-14 !text-xs font-black">ДРИФТ</Hold>
+            <Hold game={game} code="Space" className="!h-14 !w-14 !text-xs font-black">Ручник</Hold>
+            <Hold game={game} code="KeyF" className="!h-16 !w-16 !text-xs font-black">Дрифт</Hold>
             <Hold game={game} code="KeyS">Тормоз</Hold>
             <Hold game={game} code="KeyW" className="!h-20 !w-20">Газ</Hold>
           </div>

@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { uniforms } from "./assets";
 import type { City } from "./city";
+import { WeatherFx } from "./weatherFx";
 import type { WeatherId } from "./economy";
 import { EDGES, height, isWater, lightState, pointOn, rng } from "./map";
 
@@ -41,9 +42,7 @@ export class Environment {
   night = 0;
   wet = 0;
   snowCover = 0;
-  private rain: THREE.LineSegments;
-  private snow: THREE.Points;
-  private leaves: THREE.InstancedMesh;
+  private fx: WeatherFx;
   private puddles: THREE.Group = new THREE.Group();
   private puddleMat = new THREE.MeshPhongMaterial({ color: 0x6f95b5, specular: 0xffffff, shininess: 90, transparent: true, opacity: 0, depthWrite: false });
   private ripples: THREE.InstancedMesh;
@@ -53,6 +52,10 @@ export class Environment {
   private sky = new THREE.Color();
   private tmp = new THREE.Color();
   private dummy = new THREE.Object3D();
+  private tmpDir = new THREE.Vector3();
+  private tmpRight = new THREE.Vector3();
+  private tmpUp = new THREE.Vector3();
+  private tmpAt = new THREE.Vector3();
   private flash = 0;
   private nextFlash = 5;
   private fogK = 0;
@@ -72,29 +75,11 @@ export class Environment {
     c.right = c.top = 70;
     c.near = 1;
     c.far = 280;
-    this.sun.shadow.bias = -0.0006;
-    this.sun.shadow.normalBias = 0.05;
+    this.sun.shadow.bias = -0.0005;
+    this.sun.shadow.normalBias = 0.12;
     scene.add(this.sun, this.sun.target, this.amb);
 
-    const rp = new Float32Array(1600 * 6);
-    for (let i = 0; i < 1600; i++) {
-      const x = (Math.random() - 0.5) * 120;
-      const y = Math.random() * 40;
-      const z = (Math.random() - 0.5) * 120;
-      rp.set([x, y, z, x + 0.15, y + 1.3, z + 0.1], i * 6);
-    }
-    const rg = new THREE.BufferGeometry();
-    rg.setAttribute("position", new THREE.BufferAttribute(rp, 3));
-    this.rain = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0xbfd8ff, transparent: true, opacity: 0.55 }));
-    const sp = new Float32Array(2400 * 3);
-    for (let i = 0; i < 2400; i++) sp.set([(Math.random() - 0.5) * 120, Math.random() * 30, (Math.random() - 0.5) * 120], i * 3);
-    const sg = new THREE.BufferGeometry();
-    sg.setAttribute("position", new THREE.BufferAttribute(sp, 3));
-    this.snow = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 3, sizeAttenuation: false }));
-    this.leaves = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.4, 0.3), new THREE.MeshBasicMaterial({ color: 0xc9892f, side: THREE.DoubleSide }), 160);
-    this.rain.frustumCulled = this.snow.frustumCulled = this.leaves.frustumCulled = false;
-    this.rain.visible = this.snow.visible = this.leaves.visible = false;
-    scene.add(this.rain, this.snow, this.leaves);
+    this.fx = new WeatherFx(scene);
 
     // лужи на дорогах и фонтаны
     const rand = rng(777);
@@ -186,8 +171,18 @@ export class Environment {
     }
     const ang = ((hour - 6) / 12) * Math.PI;
     const sx = hour > 6 && hour < 18 ? Math.cos(ang) * 60 : 25;
-    this.sun.position.set(focus.x + sx, focus.y + 80, focus.z + 35);
-    this.sun.target.position.copy(focus);
+    // Тень привязана к сетке своих пикселей и к дискретному положению солнца:
+    // без этого кромки крыш дрожат, пока камера и солнце движутся.
+    const texel = 140 / this.sun.shadow.mapSize.x;
+    const dir = this.tmpDir.set(Math.round(sx / 4) * 4, 80, 35).normalize();
+    const right = this.tmpRight.set(0, 1, 0).cross(dir).normalize();
+    const up = this.tmpUp.copy(dir).cross(right);
+    const at = this.tmpAt.set(0, 0, 0)
+      .addScaledVector(right, Math.round(focus.dot(right) / texel) * texel)
+      .addScaledVector(up, Math.round(focus.dot(up) / texel) * texel)
+      .addScaledVector(dir, focus.dot(dir));
+    this.sun.position.copy(at).addScaledVector(dir, 95);
+    this.sun.target.position.copy(at);
 
     // общие параметры материала города
     uniforms.uNight.value = Math.max(this.night, weather === "fog" || weather === "storm" ? 0.6 : 0);
@@ -242,48 +237,6 @@ export class Environment {
     lamps.instanceColor!.needsUpdate = true;
     strips.instanceColor!.needsUpdate = true;
 
-    this.rain.visible = this.wet > 0.15 && raining;
-    this.snow.visible = weather === "snow";
-    if (this.rain.visible) {
-      const p = this.rain.geometry.getAttribute("position") as THREE.BufferAttribute;
-      const arr = p.array as Float32Array;
-      const fall = dt * (weather === "storm" ? 55 : 40);
-      for (let i = 0; i < arr.length; i += 6) {
-        arr[i + 1] -= fall;
-        arr[i + 4] -= fall;
-        if (arr[i + 1] < 0) {
-          arr[i + 1] += 40;
-          arr[i + 4] += 40;
-        }
-      }
-      p.needsUpdate = true;
-      this.rain.position.set(focus.x, focus.y, focus.z);
-    }
-    if (this.snow.visible) {
-      const p = this.snow.geometry.getAttribute("position") as THREE.BufferAttribute;
-      const arr = p.array as Float32Array;
-      for (let i = 0; i < arr.length; i += 3) {
-        arr[i] += Math.sin(time + i) * dt * 1.2;
-        arr[i + 1] -= dt * 5;
-        if (arr[i + 1] < 0) arr[i + 1] += 30;
-      }
-      p.needsUpdate = true;
-      this.snow.position.set(focus.x, focus.y, focus.z);
-    }
-    this.leaves.visible = weather === "storm" || weather === "cloudy";
-    if (this.leaves.visible) {
-      const speed = weather === "storm" ? 16 : 3;
-      for (let i = 0; i < 160; i++) {
-        const x = (((i * 37.7 + time * speed * (0.7 + (i % 5) * 0.12)) % 100) - 50);
-        const z = ((i * 17.3 + time * speed * 0.3) % 80) - 40;
-        const y = weather === "storm" ? 1 + ((i * 7.1) % 7) + Math.sin(time * 3 + i) : 0.3 + Math.abs(Math.sin(time + i)) * (i % 4 === 0 ? 2 : 0.2);
-        this.dummy.position.set(focus.x + x, focus.y + y, focus.z + z);
-        this.dummy.rotation.set(time * 4 + i, i, time * 3);
-        this.dummy.scale.setScalar(weather === "storm" || i % 2 ? 1 : 0.001);
-        this.dummy.updateMatrix();
-        this.leaves.setMatrixAt(i, this.dummy.matrix);
-      }
-      this.leaves.instanceMatrix.needsUpdate = true;
-    }
+    this.fx.update(dt, weather, focus, time, raining, this.wet, this.fogK);
   }
 }

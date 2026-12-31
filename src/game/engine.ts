@@ -1,3 +1,8 @@
+import { Races, isStreetNight } from "./racing";
+import { Vendors } from "./vendors";
+import { buildOutback } from "./outback";
+import { DriftSmoke } from "./drift";
+import { addKarma } from "./karma";
 import { Relics, RELICS, type RelicDef } from "./relics";
 import { Transit } from "./transit";
 import { buildWilds } from "./wilds";
@@ -45,7 +50,7 @@ import { CONTRACTS, DISTRICTS, contractReward, districtIncome, districtMult, mas
 export type Phase = "toPickup" | "boarding" | "riding" | "leaving";
 export type ControlMode = "full" | "turns";
 export type TurnKind = "left" | "straight" | "right";
-export type PhoneTab = "orders" | "quests";
+export type PhoneTab = "orders" | "quests" | "street";
 
 export interface News {
   headline: string;
@@ -93,7 +98,7 @@ export interface Result {
 export interface Toast {
   id: number;
   text: string;
-  tone: "good" | "bad" | "info";
+  tone: "good" | "bad" | "info" | "warn";
   ttl: number;
 }
 
@@ -147,7 +152,8 @@ export class Game {
   chat = new Dialogue(
     (from, text, name) => {
       this.audio.play("msg");
-      if (from !== "sys") {
+      // голос — только от клиента в салоне или по уже принятому заданию
+      if (from !== "sys" && (this.chat.story ? !!this.quest : this.chat.inCar)) {
         this.voice.say(text, from === "me" ? "driver" : roleOf(name), from === "me" ? "" : name);
         if (from === "pax") this.voice.mime(text);
       }
@@ -177,6 +183,9 @@ export class Game {
   turnPrompt: TurnPrompt | null = null;
   phoneTab: PhoneTab = "orders";
   phoneBig = false;
+  /** телефон свёрнут до узкой полоски */
+  phoneMin = false;
+  private nightTold = false;
   player = { x: START.x, z: START.z, h: START.h, vx: 0, vz: 0, speed: 0 };
   traffic!: Traffic;
   city!: City;
@@ -210,7 +219,6 @@ export class Game {
   private farewellT = 0;
   /** режим управления, отложенный на время задания */
   private savedControl: ControlMode | null = null;
-  private questShare = 0;
   private verdictAsked = false;
   private callT = 260;
   shopOpen = false;
@@ -229,6 +237,11 @@ export class Game {
   wanted: { t: number; bust: number; far: number } | null = null;
   driftScore = 0;
   private driftK = 0;
+  private drifting = false;
+  private wheelAt: ({ x: number; z: number; t: number } | null)[] = [null, null];
+  smoke!: DriftSmoke;
+  races!: Races;
+  vendors!: Vendors;
   private driftIdle = 0;
   private yawVel = 0;
   private air: { y: number; vy: number } | null = null;
@@ -242,6 +255,7 @@ export class Game {
   private supportT = 0;
   private support: (() => void) | null = null;
   private autoT = 0;
+  private service_: Record<"fuel" | "repair", number | null> = { fuel: null, repair: null };
   private turnWait = 0;
   private jamSeen = new Set<number>();
 
@@ -295,6 +309,7 @@ export class Game {
     } catch {
       /* хранилище недоступно */
     }
+    window.addEventListener("pointerdown", this.menuMusic);
     this.load().catch((e) => {
       console.error(e);
       this.error = "Не удалось построить город. Перезагрузите страницу.";
@@ -302,7 +317,17 @@ export class Game {
     });
   }
 
+  /** браузер разрешает звук только после первого клика — тогда и включаем музыку в меню */
+  private menuMusic = () => {
+    window.removeEventListener("pointerdown", this.menuMusic);
+    this.audio.init();
+    if (!this.audio.playing) this.audio.tune(0);
+    this.emit();
+  };
+
   private async load() {
+    this.chat.karma = () => this.save.karma;
+    this.chat.seenStories = () => (this.save.stories ??= []);
     await loadAssets();
     if (this.disposed) return;
     this.city = buildCity();
@@ -310,6 +335,15 @@ export class Game {
     this.env = new Environment(this.scene, this.city);
     this.traffic = new Traffic(this.scene, this.city.barriers);
     this.traffic.setFleet(this.save.drivers.length);
+    this.traffic.onHonk = (c) => {
+      const d = Math.hypot(c.x - this.player.x, c.z - this.player.z);
+      if (this.mode !== "play" || d > 24) return;
+      this.audio.honk(1 - d / 30);
+      if ((c.honked ?? 0) === 1 && !this.cooldown.honkNote) {
+        this.cooldown.honkNote = 20;
+        this.toast("Вам сигналят: освободите дорогу — или вас объедут", "info");
+      }
+    };
     this.crowd = new Crowd(this.scene);
     this.life = new CityLife(this.scene, this.city, this.crowd);
     this.incidents = new Incidents(this.scene, this.city, this.traffic);
@@ -322,16 +356,20 @@ export class Game {
     this.scene.add(this.country.group);
     this.wilds = buildWilds(this.city);
     this.scene.add(this.wilds.group);
+    this.scene.add(buildOutback(this.city));
     this.transit = new Transit(this.scene);
     this.relics = new Relics(this.scene, this.save.relics ?? []);
     this.wonders = new Wonders(this.scene, this.crowd);
     this.stunts = new Stunts(this.scene);
+    this.smoke = new DriftSmoke(this.scene);
     this.rooftops = new Rooftops(this.scene);
     this.venues = new Venues(this.scene, this.city.venues, groundHeight);
     this.atmosphere = new Atmosphere(this);
     this.pursuit = new Pursuit(this.scene);
     this.scene.add(this.decor.group, this.flora.group, this.props);
     this.challenges = new Challenges(this);
+    this.races = new Races(this);
+    this.vendors = new Vendors(this);
     this.buildPlayerCar();
     this.buildMarker();
 
@@ -361,6 +399,7 @@ export class Game {
     window.removeEventListener("keydown", this.onKey);
     window.removeEventListener("keyup", this.onKeyUp);
     window.removeEventListener("blur", this.onBlur);
+    window.removeEventListener("pointerdown", this.menuMusic);
     this.voice.dispose();
     this.audio.dispose();
     this.renderer.dispose();
@@ -381,7 +420,10 @@ export class Game {
   // ---------- Геттеры ----------
   get carDef() {
     const base = CARS.find((c) => c.id === this.save.car) ?? CARS[0];
-    return tuned(base, this.save.looks[base.id]);
+    const car = tuned(base, this.save.looks[base.id]);
+    const t = this.save.tune;
+    const turbo = t.includes("turbo") ? 1.12 : 1;
+    return { ...car, maxSpeed: car.maxSpeed * turbo, accel: car.accel * turbo * (t.includes("race_engine") ? 1.2 : 1), grip: car.grip * (t.includes("gravel") ? 1.18 : 1) };
   }
   get rating() {
     return avgRating(this.save.ratings.slice(-20));
@@ -390,7 +432,7 @@ export class Game {
     return this.save.minutes / 60;
   }
   get nitroCap() {
-    return 100 * (1 + this.save.upgrades.nitro * 0.333);
+    return 100 * (1 + this.save.upgrades.nitro * 0.333) * (this.save.tune.includes("nitro2") ? 1.5 : 1);
   }
   get onHighway() {
     return this.player.x > 200;
@@ -399,7 +441,7 @@ export class Game {
     return companyRank(this.save);
   }
   private get armor() {
-    return 1 - this.save.upgrades.armor * 0.2;
+    return (1 - this.save.upgrades.armor * 0.2) * (this.save.tune.includes("cage") ? 0.65 : 1);
   }
   get kmh() {
     return Math.round(Math.abs(this.player.speed) * 3.6);
@@ -409,6 +451,7 @@ export class Game {
     return this.time;
   }
   get target(): Spot | null {
+    if (this.races?.active) return null;
     if (this.navRoof) return ROOF_SPOT;
     if (this.briefing && !this.navStation) return this.doorSpot(this.briefing.venue);
     if (this.navPoint) return this.navPoint;
@@ -496,6 +539,8 @@ export class Game {
       this.garageOpen = false;
     }
     if (fresh) {
+      this.races.abort();
+      this.races.result = null;
       this.dropActivities();
       this.quest?.dispose();
       this.quest = null;
@@ -546,6 +591,8 @@ export class Game {
   }
 
   toMenu() {
+    this.races.abort();
+    this.audio.setStage(0);
     this.shopOpen = false;
     this.garageOpen = false;
     this.news = null;
@@ -585,6 +632,7 @@ export class Game {
   }
 
   setTab(tab: PhoneTab) {
+    this.phoneMin = false;
     this.phoneTab = tab;
     this.emit();
   }
@@ -613,10 +661,11 @@ export class Game {
     this.navStation = false;
     this.result = null;
     this.orderSpots(o);
+    if (o.breakdown.some((b) => b.label === "По связям")) this.save.vipNext = false;
     this.ride = { order: o, phase: "toPickup", score: 5, log: {}, elapsed: 0, timer: 0, clean: 0, goodTurns: 0 };
     this.orders = [];
     this.spawnPassenger(o);
-    this.chat.start(o, this.weather);
+    this.chat.start(o);
     this.jamSeen.clear();
     this.resetRoute();
     this.phoneTab = "orders";
@@ -633,6 +682,7 @@ export class Game {
     if (!this.ride) return;
     const onBoard = this.ride.phase === "riding";
     if (onBoard) this.save.ratings = [...this.save.ratings, 1].slice(-50);
+    addKarma(this.save, onBoard ? -8 : -1);
     this.ride = null;
     this.voice.stop();
     this.chat.clear();
@@ -838,6 +888,45 @@ export class Game {
     this.persist();
   }
 
+  /** заправка и ремонт сами: сначала предупреждение, потом списание с объяснением */
+  private updateAutoService(dt: number) {
+    if (this.special || this.school || this.races.active) return;
+    for (const kind of ["fuel", "repair"] as const) {
+      const value = kind === "fuel" ? this.save.fuel : this.save.health;
+      const low = kind === "fuel" ? 20 : 45;
+      let t = this.service_[kind];
+      if (value >= low) {
+        this.service_[kind] = null;
+        continue;
+      }
+      const own = kind === "fuel" ? 1 - this.save.business.station * 0.2 : 1;
+      const price = (kind === "fuel" ? 9 : 15) * own;
+      if (t === null) {
+        t = this.service_[kind] = 7;
+        const cost = Math.ceil((100 - value) * price);
+        this.notice(kind === "fuel" ? `Топлива ${Math.round(value)}%. Через 7 с вызовем авто-дозаправку, около ${cost} ₽` : `Кузов повреждён (${Math.round(value)}%). Через 7 с приедет авто-ремонт, около ${cost} ₽`);
+        this.audio.play("msg");
+      }
+      if ((this.service_[kind] = t - dt) > 0) continue;
+      // денег не хватает — берём сколько есть, но не меньше аварийного запаса в долг
+      const need = 100 - value;
+      const amount = Math.max(Math.min(need, Math.max(0, this.save.money) / price), Math.min(need, 30));
+      const cost = Math.ceil(amount * price);
+      this.save.money -= cost;
+      if (kind === "fuel") this.save.fuel = Math.min(100, value + amount);
+      else this.save.health = Math.min(100, value + amount);
+      this.service_[kind] = null;
+      this.audio.play("cash");
+      this.notice(`Списано ${cost} ₽: ${kind === "fuel" ? "авто-дозаправка" : "авто-ремонт кузова"} (+${Math.round(amount)}%)${this.save.money < 0 ? ", часть в долг" : ""}`);
+      this.persist();
+    }
+  }
+
+  notice(text: string) {
+    this.toasts = [...this.toasts.slice(-2), { id: this.toastId++, text, tone: "warn", ttl: 6 }];
+    this.emit();
+  }
+
   emergencyFuel() {
     this.save.money -= 600;
     this.save.fuel = Math.min(100, this.save.fuel + 25);
@@ -939,7 +1028,7 @@ export class Game {
     this.navRoof = false;
     if (this.chat.name !== def.client) this.chat.clear();
     this.chat.options = [];
-    this.startStory(def.id, def.client, def.icon, def.title, def.reward);
+    this.startStory(def.id, def.client, def.icon, def.title);
     this.mission = { def, i: 0, left: null, spot: this.stageSpot(def.stages[0].at, def.stages[0].place), hits: 0 };
     if (def.taxiFilm) this.buildPlayerCar();
     this.setupStage();
@@ -1049,9 +1138,15 @@ export class Game {
     const name = m.def.client;
     this.verdictAsked = true;
     this.chat.options = [];
+    // честный водитель внимательнее к уликам и чаще угадывает
+    const k = this.save.karma;
+    const chance = k >= 12 ? 0.9 : k <= -12 ? 0.45 : 0.65;
+    const wrong = v.options.map((_, i) => i).filter((i) => i !== v.correct);
+    const chosen = Math.random() < chance ? v.correct : wrong[Math.floor(Math.random() * wrong.length)];
     this.chat.narrate(name, v.question, 1.2, v.options.map((label, i) => ({
       label,
       mood: 0,
+      forced: i === chosen,
       action: () => {
         const win = i === v.correct;
         this.chat.narrate(name, win ? v.win : v.lose, 0.8);
@@ -1099,6 +1194,7 @@ export class Game {
 
   // ---------- Полиция и погони ----------
   private offence(amount: number) {
+    if (this.races.active) return;
     if (this.special || this.school || this.challenges.active) return;
     if (this.wanted || this.pursuit.alive || this.mission?.def.taxiFilm) return;
     this.heat = Math.min(100, this.heat + amount);
@@ -1182,14 +1278,11 @@ export class Game {
   }
 
   private updateDrift(dt: number, vf: number, vl: number) {
-    const pl = this.player;
     const tires = this.save.upgrades.tires;
     if (Math.abs(vl) > 3.2 && Math.abs(vf) > 5) {
       this.driftScore += Math.abs(vl) * dt * 9;
       this.driftIdle = 0;
       this.nitro = Math.min(this.nitroCap, this.nitro + dt * (tires >= 3 ? 28 : 14));
-      this.stunts.skid(pl.x, pl.z, pl.h);
-      if (Math.random() < dt * 30) this.stunts.puff(pl.x - Math.sin(pl.h) * 1.6, height(pl.x, pl.z) + 0.3, pl.z - Math.cos(pl.h) * 1.6);
     } else if (this.driftScore > 0 && (this.driftIdle += dt) > 0.6) {
       if (this.driftScore > 25) {
         const sum = Math.min(600, Math.max(10, Math.round((this.driftScore * 0.5 * (1 + tires * 0.5)) / 10) * 10));
@@ -1203,6 +1296,33 @@ export class Game {
       }
       this.driftScore = 0;
     }
+  }
+
+  /** клубы из-под задних колёс и визг, пока машину несёт боком */
+  private tyreFx(dt: number) {
+    const pl = this.player;
+    const vl = pl.vx * Math.cos(pl.h) - pl.vz * Math.sin(pl.h);
+    const speed = Math.abs(pl.speed);
+    const sideways = speed > 4 && Math.abs(vl) > 2.6;
+    const amount = this.drifting ? Math.min(1, 0.55 + Math.abs(vl) / 12) : sideways ? Math.min(1, Math.abs(vl) / 8) : 0;
+    this.audio.screech(this.air ? 0 : amount);
+    const byButton = this.drifting;
+    this.drifting = false;
+    if (!amount || this.air) return;
+    const color = this.save.tune.includes("smoke_color") ? (Math.sin(this.time * 2) > 0 ? 0xff4fd8 : 0x45e0ff) : 0xe9ecf0;
+    const fx = Math.sin(pl.h);
+    const fz = Math.cos(pl.h);
+    for (const side of [-0.95, 0.95]) {
+      const x = pl.x - fx * 1.5 + fz * side;
+      const z = pl.z - fz * 1.5 - fx * side;
+      const prev = this.wheelAt[side > 0 ? 1 : 0];
+      // прошлая точка годится, только если колесо скользило и на предыдущем кадре
+      if (prev && this.time - prev.t < 0.12) this.stunts.streak(prev.x, prev.z, x, z);
+      this.wheelAt[side > 0 ? 1 : 0] = { x, z, t: this.time };
+      if (Math.random() < amount * dt * 55) this.smoke.emit(x, this.carY + 0.35, z, color, pl.vx, pl.vz);
+    }
+    // управляемый дрифт кнопкой тоже приносит очки
+    if (byButton) this.driftScore += amount * dt * 14;
   }
 
   private updateNitro(dt: number) {
@@ -1252,6 +1372,7 @@ export class Game {
   }
 
   reply(i: number) {
+    if (this.chat.selfAnswering) return;
     this.chat.choose(i);
     this.emit();
   }
@@ -1334,6 +1455,7 @@ export class Game {
   private onKey = (e: KeyboardEvent) => {
     if (this.mode === "menu" || (e.target as HTMLElement)?.tagName === "INPUT") return;
     if (e.code.startsWith("Arrow") || e.code === "Space" || e.code === "Tab") e.preventDefault();
+    if (e.code === "Escape" && this.races.workshopOpen) return this.toggleWorkshop(null);
     if (e.code === "Escape") return this.news ? this.closeNews() : this.garageOpen ? this.closeGarage() : this.shopOpen ? this.setShop(false) : this.togglePause();
     if (this.mode !== "play" || this.venues.cine) return;
     if (this.dialog) {
@@ -1350,9 +1472,11 @@ export class Game {
       else if (e.code === "KeyJ") this.setTab("quests");
       else if (e.code === "KeyG") this.toggleRoofNav();
       else if (e.code === "KeyV") this.quest?.use();
+      else if (e.code === "KeyP") this.togglePhone();
+      else if (e.code === "KeyF" && this.control === "turns") this.setControl("full");
       else if (e.code === "KeyT") this.setControl(this.control === "full" ? "turns" : "full");
       else if (e.code === "KeyQ") {
-        const tabs: PhoneTab[] = ["orders", "quests"];
+        const tabs: PhoneTab[] = ["orders", "quests", "street"];
         this.setTab(tabs[(tabs.indexOf(this.phoneTab) + 1) % tabs.length]);
       } else if (e.code === "Tab") {
         this.phoneBig = !this.phoneBig;
@@ -1432,6 +1556,19 @@ export class Game {
       add(0.9, 0.3, 0.35, 0, 2.35, -0.2, new THREE.MeshBasicMaterial({ color: 0xffd23b }));
     }
     if (!film) applyLook(this.car, this.save.looks[this.save.car]);
+    if (!film && this.save.tune.includes("neon_tokyo")) {
+      const glow = (c: number, o: number) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending });
+      for (const [color, z] of [[0xff2bd6, 1.1], [0x26f0ff, -1.1]]) {
+        const pool = new THREE.Mesh(new THREE.CircleGeometry(1.9, 24).rotateX(-Math.PI / 2), glow(color, 0.38));
+        pool.position.set(0, 0.12, z);
+        this.car.group.add(pool);
+      }
+      for (const [x, color] of [[-1.25, 0xff2bd6], [1.25, 0x26f0ff]]) {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 2.6), glow(color, 1));
+        bar.position.set(x, 0.42, 0);
+        this.car.body.add(bar);
+      }
+    }
     this.headlights = [];
     for (const sx of [-0.7, 0.7]) {
       const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.22, 0.12), this.headGlow);
@@ -1505,6 +1642,7 @@ export class Game {
     const r = this.ride;
     if (!r || r.phase !== "riding") return; // до посадки и после высадки оценка не меняется
     r.clean = 0;
+    addKarma(this.save, key === "red" ? -2 : key === "courier" || key === "ped" ? -5 : key === "late" ? -0.5 : -1);
     const cur = r.log[key] ?? { text, total: 0, count: 0 };
     const add = Math.min(amount, cap - cur.total);
     cur.count++;
@@ -1543,6 +1681,8 @@ export class Game {
     this.save.tips += tip;
     this.save.rides++;
     this.save.ratings = [...this.save.ratings, stars].slice(-50);
+    addKarma(this.save, stars >= 5 ? 3 : stars === 4 ? 1 : stars <= 2 ? -3 : 0);
+    if (clean) addKarma(this.save, 2);
     this.chat.finish(stars, tip);
     const comment = this.chat.messages.filter((m) => m.from === "pax").pop()?.text ?? "";
     this.result = { name: o.name, stars, fare, tip, log, comment };
@@ -1584,6 +1724,7 @@ export class Game {
       r.elapsed += dt;
       if (r.elapsed > 150) {
         this.toast(`${o.name} не дождался и отменил заказ`, "bad");
+      addKarma(this.save, -2);
         this.cancelRide();
         return;
       }
@@ -1661,6 +1802,7 @@ export class Game {
     const back = k("KeyS", "ArrowDown");
     const steerIn = (k("KeyA", "ArrowLeft") ? 1 : 0) - (k("KeyD", "ArrowRight") ? 1 : 0);
     const hand = k("Space");
+    const driftKey = k("KeyF");
     this.pedal.gas = gas ? Math.min(1, this.pedal.gas + dt * 1.8) : 0;
     this.pedal.brake = back ? Math.min(1, this.pedal.brake + dt * 1.6) : 0;
     this.pedal.steer += (steerIn - this.pedal.steer) * Math.min(1, dt * 9);
@@ -1683,14 +1825,15 @@ export class Game {
     const mul = sp?.speedMul ?? 1;
     this.offroad = offroad;
     let maxV = this.save.health > 5 || sp ? def.maxSpeed * film * mul * (kind === "road" ? 1.2 : 1) * (this.boosting ? 1.35 : 1) : 6;
-    if (offroad && !sp?.phase) maxV = Math.min(maxV, def.model === "x_monster" || def.model === "x_pickup" ? 19 : 11);
+    if (offroad && !sp?.phase) maxV = Math.min(maxV, this.save.tune.includes("rally_susp") ? 22 : def.model === "x_monster" || def.model === "x_pickup" ? 19 : this.races.active ? 14 : 11);
     if (roofed) maxV = Math.min(maxV, 16);
     const accel = def.accel * mul * (1 + up.engine * 0.1) * (0.6 + grip * 0.4) * (this.boosting ? 2.1 : 1);
     const brake = def.brake * (1 + up.brakes * 0.12) * grip;
     let braking = 0;
     // занос: пробел с повёрнутым рулём на скорости
-    const slide = hand && steerIn !== 0 && vf > 7;
+    const slide = (hand && steerIn !== 0 && vf > 7) || (driftKey && vf > 5);
     this.driftK = slide ? 1 : Math.max(0, this.driftK - dt * (1.3 + up.tires * 0.25));
+    this.drifting = driftKey && vf > 5 && !roofed;
     if (this.boosting && !gas && !back && vf < maxV) vf += accel * 0.6 * dt;
     if (gas) {
       if (vf < -0.5) braking = brake * 0.7;
@@ -1701,16 +1844,19 @@ export class Game {
       if (vf > 0.5) braking = brake * (0.3 + 0.45 * this.pedal.brake);
       else if (vf > -6) vf -= accel * 0.6 * this.pedal.brake * power * dt;
     }
+    // кнопка дрифта держит тягу: машину несёт боком, но она не останавливается
+    if (driftKey && !back && vf > 5 && vf < maxV * 0.92) vf += accel * 0.55 * dt;
     if (hand) braking = Math.max(braking, brake * (slide ? 0.1 : 0.9));
     const drag = (gas || back ? 0.25 : 2.2) + Math.abs(vf) * 0.04;
     const dec = (braking + drag) * dt;
     vf = Math.abs(vf) <= dec ? 0 : vf - Math.sign(vf) * dec;
 
     const turn = 2.5 / (1 + Math.abs(vf) / 22);
-    let yaw = this.pedal.steer * turn * THREE.MathUtils.clamp(vf / 5.5, -1, 1) * (1 + this.driftK * 0.4);
+    let yaw = this.pedal.steer * turn * THREE.MathUtils.clamp(vf / 5.5, -1, 1) * (1 + this.driftK * (driftKey ? 0.75 : 0.4));
     // не даём развернуться волчком
     const slip = Math.atan2(Math.abs(vl), Math.abs(vf) + 0.1);
-    if (slip > 0.6 && yaw * vl < 0) yaw *= Math.max(0.08, 1 - (slip - 0.6) * 2.5);
+    const maxSlip = driftKey ? 0.85 : 0.6;
+    if (slip > maxSlip && yaw * vl < 0) yaw *= Math.max(0.08, 1 - (slip - maxSlip) * 2.5);
     // помощь: выравнивание по дороге, когда руль отпущен
     if (!roofed && !steerIn && Math.abs(vf) > 1 && pr.dist < 7 && this.driftK < 0.2) {
       const road = Math.atan2(pr.dx, pr.dz);
@@ -1741,7 +1887,8 @@ export class Game {
     pl.z += pl.vz * dt;
     pl.speed = vf;
     const rig = this.save.looks[def.id]?.setup;
-    if (!sp) this.save.fuel = Math.max(0, this.save.fuel - Math.abs(vf) * dt * def.fuel * (1 - up.tank * 0.18) * (1 + (rig?.tire ?? 0) * 0.07));
+    // бензин тратится только под нагрузкой: стоя и накатом бак не пустеет
+    if (!sp && !this.races.active && (gas || back || driftKey) && Math.abs(vf) > 0.8) this.save.fuel = Math.max(0, this.save.fuel - Math.abs(vf) * dt * def.fuel * (1 - up.tank * 0.18) * (1 + (rig?.tire ?? 0) * 0.07));
     this.addMileage(Math.abs(vf) * dt);
 
     if (sp?.phase) {
@@ -1910,13 +2057,20 @@ export class Game {
         this.audio.play("crash");
         this.penalize("courier", "Задели курьера", 0.7);
       }
-      for (const c of this.traffic.cars) {
+      for (const c of this.traffic.hidden ? [] : this.traffic.cars) {
         if (Math.abs(c.x - pl.x) > 8 || Math.abs(c.z - pl.z) > 8) continue;
         for (const co of c.offs) {
           const ox = c.x + Math.sin(c.heading) * co;
           const oz = c.z + Math.cos(c.heading) * co;
           const d = Math.hypot(cx - ox, cz - oz);
           if (d < R * 2 && d > 0.01) {
+            if (Math.abs(pl.speed) < 0.8) {
+              c.path.d = Math.max(0, c.path.d - Math.max(0, c.speed) * 0.05);
+              c.speed = 0;
+              c.stun = 0.5;
+              if (!c.pass && (c.stuck ?? 0) < 3.4) c.stuck = 3.4;
+              continue;
+            }
             const ux = (cx - ox) / d;
             const uz = (cz - oz) / d;
             const rel = -((pl.vx - Math.sin(c.heading) * c.speed) * ux + (pl.vz - Math.cos(c.heading) * c.speed) * uz);
@@ -1960,7 +2114,7 @@ export class Game {
   private judge(dt: number, px: number, pz: number, vf: number, prevVf: number, braking: number, yaw: number, hand: boolean, offroad: boolean) {
     const pl = this.player;
     const v = Math.abs(vf);
-    if (this.special) return;
+    if (this.special || this.races.active) return;
     const soft = 1 + this.carDef.comfort * 0.5 + this.save.upgrades.suspension * 0.12 + (this.save.upgrades.interior >= 3 ? 0.1 : 0);
     const speedCare = this.ride ? PAX[this.ride.order.type].speed : 1;
 
@@ -2143,32 +2297,30 @@ export class Game {
     this.audio.play("siren");
     this.caller = { id, name: client, icon, title };
     this.callLeft = 45;
-    this.questShare = 0;
     this.chat.clear();
     const options = callOptions(
       STORIES_X[id],
-      (share) => {
+      () => {
         this.callLeft = 0;
-        this.questShare = share;
         this.farewellT = 8;
+        addKarma(this.save, 3);
         accept();
       },
       () => {
         this.callLeft = 0;
         this.farewellT = 6;
+        addKarma(this.save, -3);
       },
-      reward,
     );
     this.chat.narrate(client, text, 0.2, options);
     this.toast(`Спецвызов: ${title} · ${reward} ₽`, "info");
   }
 
-  private startStory(id: string, name: string, icon: string, title: string, reward: number) {
+  private startStory(id: string, name: string, icon: string, title: string) {
     this.caller = { id, name, icon, title };
     this.callLeft = 0;
     this.quest?.dispose();
-    this.quest = new QuestStory(this, id, name, Math.round(reward * this.questShare));
-    this.questShare = 0;
+    this.quest = new QuestStory(this, id, name);
   }
 
   private endStory() {
@@ -2252,7 +2404,7 @@ export class Game {
     this.navPoint = null;
     this.navRoof = false;
     const d = SPECIALS[id];
-    this.startStory(id, d.client, d.icon, d.title, d.reward);
+    this.startStory(id, d.client, d.icon, d.title);
     this.special = new Special(this, id);
   }
 
@@ -2355,6 +2507,7 @@ export class Game {
   }
 
   acceptChallenge() {
+    if (this.races.active) return;
     if (!this.challenges.near || this.ride || this.mission || this.special || this.school) return;
     this.takeControl();
     this.stopChase();
@@ -2535,7 +2688,7 @@ export class Game {
     if (pl.speed < 0.3 && want === 0) pl.speed = 0;
     const move = Math.max(0, pl.speed) * dt;
     a.path.d += move;
-    this.save.fuel = Math.max(0, this.save.fuel - move * this.carDef.fuel * (1 - this.save.upgrades.tank * 0.18));
+    if (pl.speed > 0.8 && !this.races.active) this.save.fuel = Math.max(0, this.save.fuel - move * this.carDef.fuel * (1 - this.save.upgrades.tank * 0.18));
 
     if (a.path.d >= a.path.len - 0.4 && chosen && !arriving) {
       // перекрёсток пройден: выезжаем на следующий участок
@@ -2572,6 +2725,75 @@ export class Game {
       const recommended = kinds.find((k) => a.options[k]!.edge === rec?.edge) ?? null;
       this.turnPrompt = { options: kinds, recommended, chosen: a.chosen, dist, waiting: a.waiting };
     } else this.turnPrompt = null;
+  }
+
+  // ---------- Гонки ----------
+  prepareRace() {
+    this.transit.setCleared(true);
+    this.wonders.clear();
+    if (this.caller) this.dismissCaller();
+    this.orders = [];
+    this.result = null;
+    this.chat.clear();
+    this.voice.stop();
+    this.stopChase();
+    this.heat = 0;
+    this.navPoint = null;
+    this.navStation = this.navGarage = this.navRoof = false;
+    this.phoneMin = true;
+    this.takeControl();
+    this.air = null;
+    this.nitro = this.nitroCap;
+    this.resetRoute();
+  }
+
+  restoreAfterRace() {
+    this.transit.setCleared(false);
+    this.giveControl();
+    this.phoneMin = false;
+    this.orderT = 6;
+    this.resetRoute();
+  }
+
+  clearWanted() {
+    this.stopChase();
+    this.heat = 0;
+  }
+
+  refreshCar() {
+    this.buildPlayerCar();
+  }
+
+  raceNav(spot: Spot) {
+    const off = this.navPoint?.name === spot.name;
+    this.navPoint = off ? null : spot;
+    this.navStation = this.navGarage = this.navRoof = false;
+    this.resetRoute();
+    this.emit();
+  }
+
+  /** перемотать к началу ночных заездов, пока водитель свободен */
+  waitForNight() {
+    if (this.ride || this.mission || this.special || this.school || this.challenges.active || this.races.active) return this.toast("Сначала освободитесь", "bad");
+    if (isStreetNight(this.hour)) return;
+    const skip = (22 * 60 - this.save.minutes + 1440) % 1440;
+    this.save.minutes = 22 * 60;
+    this.weatherLeft -= skip;
+    this.orders = [];
+    this.toast("Вы отдохнули до 22:00. Улицы просыпаются", "info");
+    this.persist();
+  }
+
+  toggleWorkshop(id: "city" | "field" | null) {
+    this.races.workshopOpen = id;
+    this.keys.clear();
+    this.pedal = { gas: 0, brake: 0, steer: 0 };
+    this.emit();
+  }
+
+  togglePhone() {
+    this.phoneMin = !this.phoneMin;
+    this.emit();
   }
 
   // ---------- Мир ----------
@@ -2651,6 +2873,10 @@ export class Game {
   private withDistrict(o: Order) {
     const area = districtMult(this.save, o.pickup);
     const own = 1 + mastery(this.save, this.save.car).fare;
+    if (this.save.vipNext) {
+      o.fare *= 3;
+      o.breakdown.push({ label: "По связям", value: "×3" });
+    }
     if (area > 1) o.breakdown.push({ label: "Ваша стоянка", value: "×" + area.toFixed(2) });
     if (own > 1) o.breakdown.push({ label: "Мастерство", value: "×" + own.toFixed(2) });
     o.fare = Math.round((o.fare * area * own) / 10) * 10;
@@ -2661,7 +2887,7 @@ export class Game {
     const before = this.orders.length;
     this.orders = this.orders.filter((o) => o.expires > this.time);
     if (before !== this.orders.length) this.emit();
-    if (!this.online || this.ride || this.mission || this.special || this.school || this.challenges.active) return;
+    if (!this.online || this.ride || this.mission || this.special || this.school || this.challenges.active || this.races.active) return;
     this.orderT -= dt;
     const dispatch = this.save.business.dispatch;
     if (this.orderT <= 0 && this.orders.length < (dispatch >= 2 ? 3 : 2)) {
@@ -2714,7 +2940,7 @@ export class Game {
     const avoid = [STATION.edge, GARAGE.edge];
     const bad = this.weather === "rain" || this.weather === "storm" || this.weather === "snow" || this.weather === "fog";
     this.incidents.intensity = (timeInfo(this.hour).label === "Час пик" ? 1.7 : 1) * (bad ? 1.35 : 1);
-    this.incidents.calm = !!(this.special || this.school || this.challenges.active);
+    this.incidents.calm = !!(this.special || this.school || this.challenges.active || this.races.active);
     if (this.mission) avoid.push(this.mission.spot.edge);
     if (this.ride) avoid.push(this.ride.order.pickup.edge, this.ride.order.dropoff.edge);
     this.incidents.update(dt, this.time, pl, avoid, {
@@ -2876,7 +3102,7 @@ export class Game {
     const dt = Math.max(0, Math.min(0.05, (now - this.last) / 1000 || 0.016));
     this.last = now;
     // пока открыт магазин, город стоит
-    const frozen = this.shopOpen || this.trophyOpen || !!this.dialog || !!this.news || this.garageOpen;
+    const frozen = !!this.races.workshopOpen || this.shopOpen || this.trophyOpen || !!this.dialog || !!this.news || this.garageOpen;
     const cine = !!this.venues.cine && this.mode === "play" && !frozen;
     const playing = this.mode === "play" && !frozen && !this.venues.cine;
     const sim = this.mode === "paused" || frozen ? 0 : dt;
@@ -2899,7 +3125,7 @@ export class Game {
         this.support();
         this.support = null;
       }
-      if (!this.school && !this.special && !this.briefing && !this.challenges.active) {
+      if (!this.school && !this.special && !this.briefing && !this.challenges.active && !this.races.active) {
         this.callT -= dt;
         if (this.callT <= 0 && !this.ride && !this.mission && !this.wanted && !this.result && !this.dialog && !this.caller) {
           this.callT = 340 + Math.random() * 320;
@@ -2910,7 +3136,7 @@ export class Game {
       this.updateStory(dt);
       this.challenges.update(dt);
       this.school?.update(dt);
-      const wonder = this.wonders.update(dt, this.player, !this.school && !this.special && !this.challenges.active && !this.mission && !this.wanted, {
+      const wonder = this.wonders.update(dt, this.player, !this.school && !this.special && !this.challenges.active && !this.mission && !this.wanted && !this.races.active, {
         cash: (sum) => {
           this.save.money += sum;
           this.audio.play("cash");
@@ -2938,7 +3164,17 @@ export class Game {
         this.audio.play("cash");
         this.toast(`Звезда с крыши: +${stars * 60} ₽`, "good");
       }
-      this.checkGarage();
+      this.races.update(dt);
+      this.vendors.update(dt);
+      this.tyreFx(dt);
+      const night = isStreetNight(this.hour);
+      if (night !== this.nightTold) {
+        this.nightTold = night;
+        if (night && this.save.school) this.notice("Ночь: открыты стрит-гонки. Смотрите вкладку «Улица» в телефоне");
+      }
+      const show = this.life.nearest(this.player.x, this.player.z, 55);
+      this.audio.setStage(show && /concert|festival|parade|flashmob|wedding|carmeet/.test(show.type) ? 1 - Math.hypot(show.x - this.player.x, show.z - this.player.z) / 55 : 0);
+      if (!this.races.active) this.checkGarage();
       this.checkArrivals();
       if (this.navPoint && Math.hypot(this.player.x - this.navPoint.x, this.player.z - this.navPoint.z) < 8) {
         this.navPoint = null;
@@ -2957,7 +3193,8 @@ export class Game {
       this.chat.update(dt, { speed: Math.abs(this.player.speed), radioOn: this.audio.playing, radioChanges: this.audio.changes });
       const was = this.atStation;
       this.atStation = Math.abs(this.player.speed) < 1 && Math.hypot(this.player.x - STATION.x, this.player.z - (STATION.z - 6)) < 16;
-      if (this.atStation && !was && (this.save.fuel < 90 || this.save.health < 90)) this.toast("Вы на АЗС — нажмите на плашку уровня слева сверху, раздел «Сервис»", "info");
+      if (this.atStation && !was && (this.save.fuel < 90 || this.save.health < 90)) this.toast("Вы на АЗС: здесь сервис из меню уровня вдвое дешевле выездного", "info");
+      this.updateAutoService(dt);
       for (const t of this.toasts) t.ttl -= dt;
       if (this.toasts.some((t) => t.ttl <= 0)) this.toasts = this.toasts.filter((t) => t.ttl > 0);
       if ((this.saveT += dt) > 8) {
@@ -2978,6 +3215,10 @@ export class Game {
       this.car.group.rotation.set(0, pl.h, 0);
     }
     this.atmosphere.update(sim);
+    if (this.races.mood) this.env.mood = this.races.mood;
+    this.races.animate(sim, this.time);
+    this.vendors.animate(sim, this.time);
+    this.smoke.update(sim);
     let goal: THREE.Vector3;
     if (this.mode === "menu") {
       const a = this.time * 0.025;

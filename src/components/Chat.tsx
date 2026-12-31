@@ -39,11 +39,11 @@ export default function Chat({ game, touch }: { game: Game; touch: boolean }) {
         )}
         {c.typing && <div className="w-fit animate-pulse rounded-xl rounded-bl-sm bg-white/[.08] px-3 py-1 text-slate-400">•••</div>}
       </div>
-      {c.options.length > 0 && (!c.auto || c.story) && (
-        <div className="flex flex-col gap-1 border-t border-white/[.07] p-2">
+      {c.options.length > 0 && !c.selfAnswering && (!c.auto || c.story) && (
+        <div className={`flex gap-1 border-t border-white/[.07] p-2 ${c.story ? "" : "flex-col"}`}>
           {c.options.map((o, i) => (
-            <button key={i} onClick={(e) => { game.reply(i); e.currentTarget.blur(); }} className="flex items-center gap-2 rounded-lg bg-white/[.04] px-2 py-1 text-left text-[11px] ring-1 ring-inset ring-white/10 hover:bg-white/10">
-              <kbd className="flex h-4 w-4 shrink-0 items-center justify-center rounded bg-white/10 text-[9px] font-bold text-slate-300">{i + 1}</kbd>
+            <button key={i} onClick={(e) => { game.reply(i); e.currentTarget.blur(); }} className={`flex items-center gap-2 border border-white/15 px-2 text-left text-[11px] ${c.story ? "flex-1 justify-center py-2 font-bold uppercase" : "py-1"} ${c.story && i === 0 ? "bg-white text-black" : "bg-white/[.04]"}`}>
+              <kbd className="flex h-4 w-4 shrink-0 items-center justify-center bg-neutral-700 text-[9px] font-bold text-white">{i + 1}</kbd>
               {o.label.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, "").trim()}
             </button>
           ))}

@@ -79,6 +79,15 @@ export class Transit {
   private metroWait = 4;
   /** точки трамваев: перед ними тормозят машины трафика */
   blockers: { x: number; z: number; len: number }[] = [];
+  /** на время гонки трамваи и курьеры уходят с дорог */
+  private cleared = false;
+
+  setCleared(v: boolean) {
+    this.cleared = v;
+    this.blockers = [];
+    for (const t of this.trams) for (const c of t.cars) c.visible = !v;
+    for (const w of this.walkers) w.g.visible = !v;
+  }
 
   constructor(scene: THREE.Scene) {
     scene.add(this.group);
@@ -453,6 +462,7 @@ export class Transit {
 
   /** машина задела курьера на тротуаре: тот отпрыгивает */
   bump(x: number, z: number) {
+    if (this.cleared) return false;
     const w = this.walkers.find((q) => q.g.visible && q.scare <= 0 && Math.hypot(q.x - x, q.z - z) < 1.7);
     if (!w) return null;
     w.scare = 2.4;
@@ -461,6 +471,7 @@ export class Transit {
 
   /** толчок от трамвая: нормаль и глубина */
   hit(x: number, z: number, r: number) {
+    if (this.cleared) return null;
     for (const b of this.blockers) {
       const d = Math.hypot(x - b.x, z - b.z);
       if (d < r + 1.15 && d > 0.01) return { nx: (x - b.x) / d, nz: (z - b.z) / d, push: r + 1.15 - d };
@@ -469,9 +480,9 @@ export class Transit {
   }
 
   update(dt: number, time: number, focus: V2, player: V2 & { speed: number }, night: number) {
-    this.updateTrams(dt, player);
+    if (!this.cleared) this.updateTrams(dt, player);
     this.updateMetro(dt);
     for (const f of this.floaters) f.update(time, dt);
-    this.updateWalkers(dt, focus, player, night);
+    if (!this.cleared) this.updateWalkers(dt, focus, player, night);
   }
 }

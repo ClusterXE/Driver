@@ -5,6 +5,9 @@ import { MAX_LEVEL, levelInfo } from "../game/progress";
 import { RELICS } from "../game/relics";
 import type { VoiceMode } from "../game/tts";
 import { money } from "./ui";
+import { reputation } from "../game/karma";
+import { raceLevel } from "../game/racing";
+import { Fit } from "./Fit";
 
 const VOICES: { id: VoiceMode; name: string }[] = [
   { id: "system", name: "Голос системы" },
@@ -46,7 +49,8 @@ export default function LevelBadge({ game }: { game: Game }) {
 
       <div className="fz-unfold" data-open={open}>
         <div>
-          <div className="fz-panel mt-1 !bg-[#0a0a0b] max-h-[calc(100vh-90px)] space-y-2 overflow-y-auto p-2">
+          <Fit auto className="mt-1 max-h-[calc(100vh-90px)]">
+          <div className="fz-panel !bg-[#0a0a0b] space-y-1.5 p-2">
             <div className="flex justify-between text-[11px] text-neutral-400">
               <span>{info.max ? "Максимальный уровень" : `${info.xp} / ${info.need} опыта`}</span>
               <span>{info.blocked ? `нужен рейтинг ${info.blocked}` : `из ${MAX_LEVEL}`}</span>
@@ -55,6 +59,21 @@ export default function LevelBadge({ game }: { game: Game }) {
               <span>Рейтинг <b>{game.rating.toFixed(1)}</b> / 5</span>
               <span>Пассивно <b>{money(info.income)}/ч</b></span>
             </div>
+            {(() => {
+              const rep = reputation(s.karma);
+              return (
+                <div className="border border-white/15 p-1.5">
+                  <div className="fz-label">Кто вы</div>
+                  <div className="mt-0.5 grid grid-cols-3 gap-0.5 text-center text-[10px] font-bold uppercase">
+                    {([["bad", "Плохой"], ["neutral", "Никакой"], ["good", "Хороший"]] as const).map(([id, name]) => (
+                      <span key={id} className={rep.side === id ? "bg-white text-black" : "bg-white/10 text-neutral-500"}>{name}</span>
+                    ))}
+                  </div>
+                  <div className="mt-1 text-[12px] leading-tight"><b>{rep.title}.</b> <span className="text-neutral-400">{rep.note}</span></div>
+                  <div className="text-[11px] text-neutral-300">Уважение улиц {s.respect} · гонщик {raceLevel(s.raceXp).level} ур.</div>
+                </div>
+              );
+            })()}
             <div className="fz-label">Империя</div>
             <div className="grid grid-cols-2 gap-1">
               <Tile wide title="Бизнес и прокачка" note="районы, контракты, водители (B)" onClick={go(() => game.setShop(true))} />
@@ -76,6 +95,7 @@ export default function LevelBadge({ game }: { game: Game }) {
               ))}
             </div>
           </div>
+          </Fit>
         </div>
       </div>
     </div>

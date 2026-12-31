@@ -14,22 +14,12 @@ export interface Caller {
   title: string;
 }
 
-/** разговор до начала задания: детали, торг, согласие или отказ */
-export function callOptions(
-  story: Story,
-  onAccept: (bonusShare: number) => void,
-  onDecline: () => void,
-  reward: number,
-): Option[] {
-  let share = 0;
-  const yes: Option = { label: story.yes, mood: 0, action: () => onAccept(share) };
-  const no: Option = { label: story.no[0], mood: 0, answer: story.no[1], action: onDecline };
-  const haggled: Option[] = [yes, no];
-  const [hLabel, hAnswer, hShare] = story.haggle;
-  const haggle: Option = { label: `${hLabel} (+${Math.round(reward * hShare)} ₽)`, mood: 0, answer: hAnswer, next: haggled, action: () => (share = hShare) };
-  const afterAsk: Option[] = [yes, haggle, no];
-  const ask: Option = { label: story.ask[0], mood: 0, answer: story.ask[1], next: afterAsk };
-  return [yes, ask, haggle, no];
+/** приём задания: две кнопки — взяться или отказаться */
+export function callOptions(story: Story, onAccept: () => void, onDecline: () => void): Option[] {
+  return [
+    { label: "Принять", mood: 0, action: onAccept },
+    { label: "Отказаться", mood: 0, answer: story.no[1], action: onDecline },
+  ];
 }
 
 interface Item {
@@ -68,7 +58,7 @@ export class QuestStory {
   }
 
   private say(line: string, options?: Option[]) {
-    this.game.chat.narrate(this.name, line, 0.6, options);
+    this.game.chat.narrate(this.name, line, 1.2, options);
   }
 
   private apply(e?: Effect) {
@@ -139,7 +129,13 @@ export class QuestStory {
     if (this.pending && (this.pending.t -= dt) <= 0) {
       const ch = d.chapters[this.pending.stage];
       this.pending = null;
-      this.say(ch.line, ch.choices.map(([label, answer, effect]) => ({ label, mood: 0, answer, action: () => this.apply(effect) })));
+      this.say(ch.line, ch.choices.map(([label, answer, effect]) => {
+        const m = effect?.m ?? 0;
+        const v = effect?.v ?? 0;
+        const t = effect?.t ?? 0;
+        // хорошему дороже люди и время, плохому — деньги
+        return { label, mood: 0, answer, score: [v * 10 + t * 5 - m * 0.3, m - v * 5] as [number, number], action: () => this.apply(effect) };
+      }));
     }
 
     if (d.item) {

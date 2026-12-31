@@ -1,3 +1,4 @@
+import { Fit } from "./Fit";
 // Стартовый экран: вкладки «Играть», «Настройки», «Об игре» и витрина будущего магазина.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CHALLENGES, dailyOf } from "../game/challenges";
@@ -54,7 +55,7 @@ function Skyline() {
 
 function Tile({ children, onClick, className = "" }: { children: ReactNode; onClick?: () => void; className?: string }) {
   return (
-    <button onClick={onClick} className={`group relative flex flex-col justify-end overflow-hidden border-b-4 border-transparent bg-[#181818]/90 p-4 text-left transition hover:-translate-y-0.5 hover:border-accent-500 hover:bg-[#212121] ${className}`}>
+    <button data-card onClick={onClick} className={`group relative flex flex-col justify-end overflow-hidden border-b-4 border-transparent bg-[#181818]/90 p-4 text-left transition hover:-translate-y-0.5 hover:border-accent-500 hover:bg-[#212121] ${className}`}>
       {children}
     </button>
   );
@@ -69,7 +70,8 @@ export default function Menu({ game }: { game: Game | null }) {
   const car = CARS.find((c) => c.id === s?.car) ?? CARS[0];
   const daily = CHALLENGES.find((c) => c.id === dailyOf(s?.day ?? 1))!;
   return (
-    <div className="absolute inset-0 z-30 flex flex-col overflow-y-auto bg-[linear-gradient(100deg,rgba(9,9,9,.94)_0%,rgba(9,9,9,.72)_48%,rgba(9,9,9,.88)_100%)] text-white">
+    <div className="absolute inset-0 z-30 bg-[linear-gradient(100deg,rgba(9,9,9,.94)_0%,rgba(9,9,9,.72)_48%,rgba(9,9,9,.88)_100%)] text-white">
+    <Fit className="h-full">
       <header className="flex shrink-0 flex-wrap items-end gap-x-10 gap-y-2 px-5 pt-5 sm:px-10">
         <Wordmark className="h-20 sm:h-28" />
         <nav className="flex gap-1">
@@ -124,7 +126,7 @@ export default function Menu({ game }: { game: Game | null }) {
               <Settings game={game!} />
               {started && (
                 <button onClick={() => (confirm ? (setConfirm(false), game!.start(true)) : setConfirm(true))}
-                  className={`mt-4 rounded px-4 py-2 text-[13px] font-black uppercase italic ${confirm ? "bg-accent-500" : "ring-1 ring-white/20 hover:bg-white/10"}`}>
+                  className={`mt-4 px-4 py-2 text-[13px] font-black uppercase italic ${confirm ? "bg-white text-black" : "ring-1 ring-white/20"}`}>
                   {confirm ? "Точно стереть прогресс и начать заново?" : "Новая игра"}
                 </button>
               )}
@@ -158,6 +160,7 @@ export default function Menu({ game }: { game: Game | null }) {
           </div>
         </aside>
       </div>
+    </Fit>
     </div>
   );
 }

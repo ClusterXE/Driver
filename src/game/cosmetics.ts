@@ -250,85 +250,232 @@ export function applyLook(car: CarMesh, look: Look | undefined) {
   };
   const box = (color: number, x: number, y: number, z: number, sx: number, sy: number, sz: number, mat?: THREE.Material) => add(new THREE.BoxGeometry(sx, sy, sz), mat ?? lam(color), x, y, z);
 
-  const tail = min.z + 0.25;
-  const waist = min.y + size.y * 0.66;
+  // Детали садятся на настоящую поверхность кузова: ищем её лучами, а не по габаритной коробке.
+  const ray = new THREE.Raycaster();
+  const shell = [...car.body.children];
+  const cast = (from: THREE.Vector3, dir: THREE.Vector3) => {
+    ray.set(car.body.localToWorld(from), dir.clone().transformDirection(car.body.matrixWorld));
+    const hit = ray.intersectObjects(shell, true)[0];
+    return hit ? car.body.worldToLocal(hit.point.clone()) : null;
+  };
+  const surfaceY = (x: number, z: number) => cast(new THREE.Vector3(x, max.y + 2, z), new THREE.Vector3(0, -1, 0))?.y ?? null;
+  const sideX = (y: number, z: number) => cast(new THREE.Vector3(max.x + 2, y, z), new THREE.Vector3(-1, 0, 0))?.x ?? null;
+  const endZ = (y: number, front: boolean) => cast(new THREE.Vector3(c.x, y, front ? max.z + 2 : min.z - 2), new THREE.Vector3(0, 0, front ? -1 : 1))?.z ?? (front ? max.z : min.z);
   const w = size.x;
+
+  // крыша: участок кабины на максимальной высоте (по бокам от центра, чтобы не принять «шашечки» за крышу)
+  const profile = Array.from({ length: 48 }, (_, i) => {
+    const z = min.z + ((i + 0.5) / 48) * size.z;
+    const l = surfaceY(c.x - w * 0.27, z) ?? min.y;
+    const r = surfaceY(c.x + w * 0.27, z) ?? min.y;
+    return { z, y: Math.min(l, r) };
+  });
+  const roofY = Math.max(...profile.map((p) => p.y));
+  const roof = profile.filter((p) => p.y > roofY - 0.2);
+  const rz0 = roof[0].z;
+  const rz1 = roof[roof.length - 1].z;
+  const rc = (rz0 + rz1) / 2;
+  const rl = Math.max(0.8, rz1 - rz0 + size.z / 48);
+  const rw = Math.max(1, ((sideX(roofY - 0.12, rc) ?? c.x + w * 0.4) - c.x) * 2);
+  const top = Math.max(...roof.map((p) => surfaceY(c.x, p.z) ?? roofY));
+
+  const deckZ = min.z + Math.min(0.35, size.z * 0.09);
+  const deck = surfaceY(c.x + w * 0.22, deckZ) ?? min.y + size.y * 0.55;
+  const hatch = deck > roofY - 0.26;
+  const spoilerZ = hatch ? rz0 + 0.1 : deckZ;
+  const spoilerY = hatch ? surfaceY(c.x + w * 0.22, rz0 + 0.12) ?? roofY : deck;
+  const spoilerW = Math.min(w * 0.94, Math.max(1.1, ((sideX(spoilerY - 0.15, spoilerZ) ?? c.x + w * 0.45) - c.x) * 2));
+  const rise = hatch ? 0.14 : 0.42;
   switch (look.spoiler) {
     case "sp_sport":
     case "sp_marseille": {
       const color = look.spoiler === "sp_marseille" ? 0xf8fafc : 0x1f2937;
-      box(color, 0, waist + 0.6, tail, w * 1.05, 0.12, 0.55);
-      for (const s of [-0.32, 0.32]) box(color, s * w, waist + 0.3, tail, 0.12, 0.6, 0.2);
-      if (look.spoiler === "sp_marseille") for (const s of [-0.52, 0.52]) box(0x2563eb, s * w, waist + 0.66, tail, 0.1, 0.4, 0.65);
+      box(color, c.x, spoilerY + rise, spoilerZ - 0.05, spoilerW * 1.02, 0.09, 0.42);
+      for (const k of [-0.32, 0.32]) box(color, c.x + k * spoilerW, spoilerY + rise / 2 - 0.04, spoilerZ, 0.1, rise + 0.08, 0.18);
+      if (look.spoiler === "sp_marseille") for (const k of [-0.5, 0.5]) box(0x2563eb, c.x + k * spoilerW, spoilerY + rise + 0.04, spoilerZ - 0.05, 0.08, 0.28, 0.5);
       break;
     }
     case "sp_duck":
-      box(0x111827, 0, waist + 0.1, tail - 0.1, w * 0.9, 0.18, 0.5).rotation.x = 0.45;
+      box(0x111827, c.x, spoilerY + 0.07, spoilerZ, spoilerW * 0.92, 0.12, 0.36).rotation.x = 0.4;
       break;
     case "sp_dino":
-      for (let i = 0; i < 5; i++) add(new THREE.ConeGeometry(0.2, 0.7 - Math.abs(i - 2) * 0.08, 4), lam(0xf5f0dc), 0, (i < 1 ? waist + 0.2 : max.y + 0.15), min.z + 0.3 + i * size.z * 0.11);
+      // гребень повторяет линию кузова
+      for (let i = 0; i < (look.roof ? 2 : 6); i++) {
+        const z = deckZ + i * ((rz1 - deckZ) / 5.6);
+        const h = 0.55 - Math.abs(i - 2.5) * 0.07;
+        add(new THREE.ConeGeometry(0.17, h, 4), lam(0xf5f0dc), c.x, (surfaceY(c.x, z) ?? roofY) + h / 2 - 0.03, z);
+      }
       break;
     case "sp_bat":
-      for (const s of [-1, 1]) {
-        box(0x111111, s * w * 0.38, waist + 0.55, tail + 0.15, 0.12, 1.1, 0.7).rotation.z = -s * 0.35;
-        add(new THREE.ConeGeometry(0.14, 0.6, 4), lam(0x111111), s * w * 0.6, waist + 1.25, tail + 0.15).rotation.z = -s * 0.35;
+      for (const k of [-1, 1]) {
+        box(0x111111, c.x + k * spoilerW * 0.4, spoilerY + 0.36, spoilerZ, 0.1, 0.8, 0.55).rotation.z = -k * 0.3;
+        add(new THREE.ConeGeometry(0.12, 0.45, 4), lam(0x111111), c.x + k * spoilerW * 0.54, spoilerY + 0.9, spoilerZ).rotation.z = -k * 0.3;
       }
       break;
-    case "sp_cape":
-      box(0xdc2626, 0, waist + 0.2, min.z - 0.45, w * 0.85, 0.08, 1.2).rotation.x = -0.4;
-      box(0xfacc15, 0, waist + 0.27, min.z - 0.4, w * 0.3, 0.08, 0.5).rotation.x = -0.4;
+    case "sp_cape": {
+      const back = endZ(min.y + size.y * 0.45, false);
+      box(0xdc2626, c.x, spoilerY - 0.08, back - 0.42, spoilerW * 0.85, 0.06, 1).rotation.x = -0.45;
+      box(0xfacc15, c.x, spoilerY - 0.02, back - 0.36, spoilerW * 0.3, 0.06, 0.42).rotation.x = -0.45;
       break;
+    }
   }
 
-  const ry = max.y + 0.05;
-  switch (look.roof) {
-    case "rf_rack":
-      box(0x334155, c.x, ry, c.z, w * 0.7, 0.08, size.z * 0.36);
-      box(0x92400e, c.x - 0.3, ry + 0.25, c.z - 0.2, 0.8, 0.4, 0.9);
-      box(0x1d4ed8, c.x + 0.45, ry + 0.2, c.z + 0.2, 0.6, 0.3, 0.7);
-      break;
-    case "rf_surf":
-      box(0x22d3ee, c.x + 0.25, ry + 0.14, c.z, 0.75, 0.14, size.z * 0.8);
-      box(0xfacc15, c.x + 0.25, ry + 0.22, c.z, 0.16, 0.06, size.z * 0.78);
-      break;
-    case "rf_duck":
-      add(new THREE.SphereGeometry(0.55, 12, 10), lam(0xfacc15), 0, ry + 0.45, c.z - 0.1).scale.set(1, 0.85, 1.2);
-      add(new THREE.SphereGeometry(0.34, 12, 10), lam(0xfacc15), 0, ry + 1.05, c.z + 0.3);
-      box(0xf97316, 0, ry + 1, c.z + 0.68, 0.3, 0.12, 0.25);
-      for (const s of [-0.16, 0.16]) box(0x111111, s, ry + 1.14, c.z + 0.6, 0.08, 0.08, 0.06);
-      break;
-    case "rf_ghost":
-      for (const s of [-0.4, 0.4]) {
-        box(0x334155, s, ry + 0.35, c.z, 0.55, 0.65, 0.5);
-        box(0x1f2937, s, ry + 0.45, c.z + 0.6, 0.14, 0.14, 0.8);
-        box(0, s, ry + 0.45, c.z + 1.02, 0.18, 0.18, 0.1, glow(0x4dffa0));
+  if (look.roof) {
+    // если на крыше уже есть знак, ставим багажник над ним
+    const sign = top > roofY + 0.18;
+    const ry = sign ? top + 0.05 : roofY + 0.01;
+    const k = Math.max(0.55, Math.min(1, rw / 1.9, rl / 1.5));
+    const deckGroup = new THREE.Group();
+    deckGroup.position.set(c.x, ry, rc);
+    deckGroup.scale.setScalar(k);
+    extra.add(deckGroup);
+    const len = Math.min(rl / k, 2.6);
+    const wide = rw / k;
+    const put = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z);
+      m.castShadow = true;
+      deckGroup.add(m);
+      return m;
+    };
+    const slab = (color: number, x: number, y: number, z: number, sx: number, sy: number, sz: number, mat?: THREE.Material) => put(new THREE.BoxGeometry(sx, sy, sz), mat ?? lam(color), x, y, z);
+    if (sign) box(0x1f2937, c.x, ry - 0.03, rc, rw * 0.9, 0.05, rl * 0.86);
+    if (sign)
+      for (const z of [-rl * 0.38, rl * 0.38]) {
+        const foot = surfaceY(c.x + rw * 0.4, rc + z) ?? roofY;
+        for (const side of [-0.4, 0.4]) box(0x1f2937, c.x + side * rw, (foot + ry) / 2, rc + z, 0.07, ry - foot + 0.04, 0.07);
       }
-      break;
-    case "rf_siren":
-      box(0x1f2937, 0, ry + 0.08, c.z, w * 0.7, 0.16, 0.45);
-      box(0, -w * 0.2, ry + 0.3, c.z, w * 0.28, 0.28, 0.4, glow(0xef4444));
-      box(0, w * 0.2, ry + 0.3, c.z, w * 0.28, 0.28, 0.4, glow(0x3b82f6));
-      break;
-    case "rf_pizza":
-      add(new THREE.CylinderGeometry(1.1, 1.1, 0.18, 24), lam(0xe0a352), 0, ry + 0.14, c.z);
-      add(new THREE.CylinderGeometry(0.95, 0.95, 0.2, 24), lam(0xfbd14b), 0, ry + 0.17, c.z);
-      for (let i = 0; i < 6; i++) add(new THREE.CylinderGeometry(0.18, 0.18, 0.08, 10), lam(0xc2321f), Math.cos(i) * 0.6, ry + 0.3, c.z + Math.sin(i) * 0.6);
-      break;
-    case "rf_cat":
-      for (const s of [-1, 1]) {
-        add(new THREE.ConeGeometry(0.32, 0.65, 4), lam(0x1f2937), s * w * 0.28, ry + 0.3, c.z + 0.3);
-        add(new THREE.ConeGeometry(0.17, 0.4, 4), lam(0xf9a8d4), s * w * 0.28, ry + 0.27, c.z + 0.42);
+    switch (look.roof) {
+      case "rf_rack":
+        for (const x of [-0.36, 0.36]) slab(0x334155, x * wide, 0.05, 0, 0.08, 0.1, len * 0.92);
+        for (const z of [-0.4, 0, 0.4]) slab(0x334155, 0, 0.1, z * len, wide * 0.78, 0.05, 0.08);
+        slab(0x92400e, -wide * 0.14, 0.32, -len * 0.16, wide * 0.38, 0.38, len * 0.38);
+        slab(0x1d4ed8, wide * 0.18, 0.27, len * 0.2, wide * 0.3, 0.28, len * 0.32);
+        break;
+      case "rf_surf":
+        for (const z of [-0.28, 0.28]) slab(0x334155, 0, 0.05, z * len, wide * 0.8, 0.09, 0.09);
+        slab(0x22d3ee, wide * 0.12, 0.16, 0, wide * 0.36, 0.1, len * 1.12);
+        slab(0xfacc15, wide * 0.12, 0.22, 0, wide * 0.08, 0.03, len * 1.08);
+        break;
+      case "rf_duck":
+        put(new THREE.SphereGeometry(0.5, 12, 10), lam(0xfacc15), 0, 0.4, -0.1).scale.set(1, 0.82, 1.2);
+        put(new THREE.SphereGeometry(0.32, 12, 10), lam(0xfacc15), 0, 0.95, 0.26);
+        slab(0xf97316, 0, 0.9, 0.62, 0.28, 0.11, 0.22);
+        for (const x of [-0.15, 0.15]) slab(0x111111, x, 1.03, 0.54, 0.07, 0.07, 0.06);
+        break;
+      case "rf_ghost":
+        slab(0x334155, 0, 0.05, 0, wide * 0.78, 0.1, 0.5);
+        for (const x of [-0.38, 0.38]) {
+          slab(0x334155, x, 0.38, -0.15, 0.48, 0.58, 0.46);
+          slab(0x1f2937, x, 0.44, 0.38, 0.13, 0.13, 0.68);
+          slab(0, x, 0.44, 0.76, 0.17, 0.17, 0.09, glow(0x4dffa0));
+        }
+        break;
+      case "rf_siren":
+        slab(0x1f2937, 0, 0.07, 0, wide * 0.72, 0.14, 0.4);
+        slab(0, -wide * 0.19, 0.26, 0, wide * 0.28, 0.24, 0.34, glow(0xef4444));
+        slab(0, wide * 0.19, 0.26, 0, wide * 0.28, 0.24, 0.34, glow(0x3b82f6));
+        break;
+      case "rf_pizza": {
+        const r = Math.min(1, wide * 0.48);
+        put(new THREE.CylinderGeometry(r, r, 0.16, 24), lam(0xe0a352), 0, 0.09, 0);
+        put(new THREE.CylinderGeometry(r * 0.86, r * 0.86, 0.18, 24), lam(0xfbd14b), 0, 0.12, 0);
+        for (let i = 0; i < 6; i++) put(new THREE.CylinderGeometry(0.15, 0.15, 0.07, 10), lam(0xc2321f), Math.cos(i) * r * 0.55, 0.24, Math.sin(i) * r * 0.55);
+        break;
       }
-      break;
-    case "rf_bag":
-      box(0x78350f, 0, ry + 0.4, c.z, 1.2, 0.75, 0.55);
-      box(0x1f2937, 0, ry + 0.87, c.z, 0.45, 0.18, 0.12);
-      box(0xfacc15, 0, ry + 0.45, c.z + 0.29, 0.2, 0.2, 0.04);
-      break;
-    case "rf_lamp":
-      box(0x1f2937, 0, ry + 0.45, c.z - 0.4, 0.14, 0.9, 0.14);
-      add(new THREE.SphereGeometry(0.35, 12, 10), glow(0xffe08a), 0, ry + 1.15, c.z - 0.4);
-      break;
+      case "rf_cat":
+        for (const x of [-1, 1]) {
+          put(new THREE.ConeGeometry(0.3, 0.55, 4), lam(0x1f2937), x * wide * 0.28, 0.26, len * 0.18);
+          put(new THREE.ConeGeometry(0.16, 0.34, 4), lam(0xf9a8d4), x * wide * 0.28, 0.23, len * 0.18 + 0.11);
+        }
+        break;
+      case "rf_bag":
+        slab(0x78350f, 0, 0.37, 0, 1.15, 0.72, 0.52);
+        slab(0x1f2937, 0, 0.82, 0, 0.44, 0.16, 0.11);
+        slab(0xfacc15, 0, 0.42, 0.28, 0.19, 0.19, 0.04);
+        break;
+      case "rf_lamp":
+        slab(0x1f2937, 0, 0.04, -len * 0.2, 0.4, 0.08, 0.4);
+        slab(0x1f2937, 0, 0.45, -len * 0.2, 0.12, 0.82, 0.12);
+        put(new THREE.SphereGeometry(0.3, 12, 10), glow(0xffe08a), 0, 1.08, -len * 0.2);
+        break;
+    }
+  }
+
+  /** полоса, лежащая на капоте, крыше и багажнике по их форме */
+  const drape = (color: number, x: number, width: number) => {
+    let prev: { y: number; z: number } | null = null;
+    for (let i = 0; i <= 44; i++) {
+      const z = min.z + 0.3 + (i / 44) * (size.z - 0.66);
+      const y = surfaceY(x, z);
+      if (y === null) {
+        prev = null;
+        continue;
+      }
+      // полоса идёт по капоту, крыше и багажнику, но не по стёклам
+      if (prev && Math.abs(y - prev.y) < (z - prev.z) * 0.6) {
+        const dz = z - prev.z;
+        box(color, x, (y + prev.y) / 2 + 0.012, (z + prev.z) / 2, width, 0.018, Math.hypot(dz, y - prev.y) + 0.01).rotation.x = -Math.atan2(y - prev.y, dz);
+      }
+      prev = { y, z };
+    }
+  };
+  /** наклейка на борту: прижимается к обводу кузова кусочками */
+  const flank = (color: number, side: number, y: number, z0: number, length: number, h: number) => {
+    const steps = Math.max(1, Math.round(length / 0.2));
+    for (let i = 0; i < steps; i++) {
+      const z = z0 + (i + 0.5) * (length / steps);
+      const x = sideX(y, z);
+      if (x === null || x - c.x < w * 0.3) continue;
+      box(color, c.x + side * (x - c.x + 0.012), y, z, 0.02, h, length / steps + 0.005);
+    }
+  };
+  if (look.decal === "dc_stripes") for (const k of [-0.13, 0.13]) drape(0xf8fafc, c.x + k * w, w * 0.11);
+  if (look.decal === "dc_checker")
+    for (const side of [-1, 1])
+      for (let i = 0; i < 12; i++) flank(i % 2 ? 0x111111 : 0xffffff, side, min.y + size.y * 0.4 + (i % 2) * 0.12, c.z - size.z * 0.3 + i * size.z * 0.05, size.z * 0.05, 0.12);
+  if (look.decal === "dc_flames")
+    for (const side of [-1, 1])
+      for (let i = 0; i < 4; i++) flank(i % 2 ? 0xfacc15 : 0xf97316, side, min.y + size.y * 0.27 + i * 0.085, max.z - size.z * (0.5 - (i % 2) * 0.1), size.z * (0.3 - (i % 2) * 0.1), 0.11);
+  if (look.decal === "dc_web")
+    for (let i = 0; i < 4; i++) box(0x111111, c.x, roofY + 0.015, rc, 0.04, 0.016, Math.min(rw, rl) * 0.92).rotation.y = (i * Math.PI) / 4;
+
+  const rims: Record<string, number> = { rm_white: 0xf8fafc, rm_red: 0xef4444, rm_gold: 0xfbbf24 };
+  if (look.rims && rims[look.rims] !== undefined) {
+    const mat = lam(rims[look.rims]);
+    if (car.wheels.length) {
+      // диск крепится к самому колесу и крутится вместе с ним
+      for (const wheel of car.wheels) {
+        const hub = new THREE.Box3().setFromObject(wheel);
+        const centre = wheel.worldToLocal(hub.getCenter(new THREE.Vector3()));
+        const scale = wheel.getWorldScale(new THREE.Vector3()).x || 1;
+        const half = (hub.max.x - hub.min.x) / 2 / scale;
+        const radius = (hub.max.y - hub.min.y) / 2 / scale;
+        const side = car.body.worldToLocal(hub.getCenter(new THREE.Vector3())).x >= c.x ? 1 : -1;
+        const disc = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.6, radius * 0.6, 0.04 / scale, 12).rotateZ(Math.PI / 2), mat);
+        disc.position.set(centre.x + side * (half + 0.01 / scale), centre.y, centre.z);
+        for (let k = 0; k < 3; k++) {
+          const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.05 / scale, radius * 1.1, radius * 0.09), lam(0x1f2937));
+          spoke.rotation.x = (k * Math.PI) / 3;
+          disc.add(spoke);
+        }
+        disc.add(new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.17, radius * 0.17, 0.08 / scale, 8).rotateZ(Math.PI / 2), mat));
+        wheel.add(disc);
+      }
+    } else
+      for (const side of [-1, 1])
+        for (const z of [min.z + size.z * 0.2, max.z - size.z * 0.2]) {
+          const y = min.y + 0.36;
+          const x = sideX(y, z) ?? c.x + w / 2;
+          add(new THREE.CylinderGeometry(0.2, 0.2, 0.05, 12).rotateZ(Math.PI / 2), mat, c.x + side * (x - c.x + 0.015), y, z);
+        }
+  }
+
+  if (look.plate) {
+    const mat = new THREE.MeshBasicMaterial({ map: plateTexture(look.plate) });
+    const by = min.y + size.y * 0.32;
+    add(new THREE.PlaneGeometry(1.1, 0.28), mat, c.x, by, endZ(by, false) - 0.02).rotation.y = Math.PI;
+    add(new THREE.PlaneGeometry(1.1, 0.28), mat, c.x, by, endZ(by, true) + 0.02);
   }
 
   const neon: Record<string, number> = { ne_cyan: 0x22d3ee, ne_pink: 0xf472b6, ne_orange: 0xfb923c, ne_ufo: 0x6bff8f };
@@ -339,25 +486,5 @@ export function applyLook(car: CarMesh, look: Look | undefined) {
     if (look.neon === "ne_ufo") add(new THREE.TorusGeometry(w * 0.85, 0.07, 6, 32).rotateX(Math.PI / 2), glow(0xc084fc), 0, 0.14, c.z);
   }
 
-  if (look.decal === "dc_stripes") for (const s of [-0.13, 0.13]) box(0xf8fafc, s * w, max.y + 0.012, c.z - size.z * 0.02, w * 0.14, 0.025, size.z * 0.48);
-  if (look.decal === "dc_checker")
-    for (const side of [-1, 1])
-      for (let i = 0; i < 10; i++) box(i % 2 ? 0x111111 : 0xffffff, side * (w / 2 + 0.01), min.y + size.y * 0.42 + (i % 2) * 0.14, c.z - size.z * 0.3 + i * size.z * 0.065, 0.03, 0.14, size.z * 0.065);
-  if (look.decal === "dc_flames")
-    for (const side of [-1, 1])
-      for (let i = 0; i < 4; i++) box(i % 2 ? 0xfacc15 : 0xf97316, side * (w / 2 + 0.02), min.y + size.y * 0.28 + i * 0.13, max.z - size.z * (0.18 + (i % 2) * 0.09 + 0.05), 0.04, 0.13, size.z * (0.3 - (i % 2) * 0.12));
-  if (look.decal === "dc_web")
-    for (let i = 0; i < 4; i++) box(0x111111, 0, max.y + 0.015, c.z, 0.05, 0.02, size.z * 0.42).rotation.y = (i * Math.PI) / 4;
-
-  const rims: Record<string, number> = { rm_white: 0xf8fafc, rm_red: 0xef4444, rm_gold: 0xfbbf24 };
-  if (look.rims && rims[look.rims] !== undefined)
-    for (const side of [-1, 1])
-      for (const z of [min.z + size.z * 0.2, max.z - size.z * 0.2]) add(new THREE.CylinderGeometry(0.22, 0.22, 0.08, 10).rotateZ(Math.PI / 2), lam(rims[look.rims]), side * (w / 2 + 0.03), min.y + 0.36, z);
-
-  if (look.plate) {
-    const mat = new THREE.MeshBasicMaterial({ map: plateTexture(look.plate) });
-    add(new THREE.PlaneGeometry(1.25, 0.32), mat, 0, min.y + size.y * 0.32, min.z - 0.03).rotation.y = Math.PI;
-    add(new THREE.PlaneGeometry(1.25, 0.32), mat, 0, min.y + size.y * 0.3, max.z + 0.03);
-  }
   car.body.add(extra);
 }

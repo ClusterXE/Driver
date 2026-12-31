@@ -1,3 +1,4 @@
+import { Fit } from "./Fit";
 // Комната трофеев: 3D-стеллаж с находками. Клик по предмету — его история.
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
@@ -152,13 +153,17 @@ export default function TrophyRoom({ game }: { game: Game }) {
         <div className="min-h-0 flex-1">
           <Room found={found} selected={selected} onSelect={setSelected} />
         </div>
-        <aside className="max-h-[42%] shrink-0 overflow-y-auto border-t border-white/15 p-5 md:max-h-none md:w-[340px] md:border-l md:border-t-0">
+        <aside className="h-[42%] shrink-0 border-t border-white/15 md:h-auto md:w-[340px] md:border-l md:border-t-0">
+          <Fit className="h-full">
+          <div className="p-5">
           <div className="fz-label">Находка {selected + 1} из {RELICS.length}</div>
           <div className="fz-title mt-1 text-3xl">{have ? def.title : "Не найдено"}</div>
           <div className="mt-2 inline-block bg-white px-2 py-0.5 text-[11px] font-bold uppercase text-black">{def.place}</div>
           <p className="mt-4 text-[15px] leading-relaxed text-neutral-300">
             {have ? def.story : "Здесь пока пусто. Отыщите белый луч, уходящий в небо, — под ним лежит этот предмет. Подсказка с местом указана выше."}
           </p>
+          </div>
+          </Fit>
         </aside>
       </div>
     </div>
