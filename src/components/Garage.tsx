@@ -11,7 +11,7 @@ import { MASTERY, mastery } from "../game/tycoon";
 import { money } from "./ui";
 
 const BACKDROPS = [
-  { name: "Студия", bg: 0x12141c, a: 0xe11d48, b: 0x38bdf8 },
+  { name: "Студия", bg: 0x111112, a: 0xf5f5f5, b: 0x8a8a8a },
   { name: "Закат", bg: 0x3a1c2e, a: 0xfb7185, b: 0xfb923c },
   { name: "Неон", bg: 0x0b0a24, a: 0xa855f7, b: 0x22d3ee },
   { name: "Белый куб", bg: 0xc9ced8, a: 0x111827, b: 0xe11d48 },
@@ -197,7 +197,7 @@ function mountScene(host: HTMLDivElement, ctl: { current: Ctl }): Scene3D {
 const TABS = [["cars", "Автосалон"], ["paint", "Покраска"], ["parts", "Обвес"], ["tune", "Тюнинг"], ["shop", "Мастерская"], ["mastery", "Мастерство"], ["trophy", "Трофеи"]] as const;
 type Tab = (typeof TABS)[number][0];
 
-const QUESTS: Record<string, string> = Object.fromEntries([...Object.values(SPECIALS), ...MISSIONS].map((q) => [q.id, `${q.icon} ${q.title}`]));
+const QUESTS: Record<string, string> = Object.fromEntries([...Object.values(SPECIALS), ...MISSIONS].map((q) => [q.id, `${q.title}`]));
 const SETUP = [
   { key: "gear", name: "Передачи", low: "Разгон", high: "Скорость" },
   { key: "susp", name: "Подвеска", low: "Мягкая", high: "Жёсткая" },
@@ -218,10 +218,10 @@ function Stat({ name, value, base, max, text }: { name: string; value: number; b
   );
 }
 
-function Action({ children, onClick, disabled, tone = "bg-accent-500 hover:bg-accent-400" }: { children: ReactNode; onClick: () => void; disabled?: boolean; tone?: string }) {
+function Action({ children, onClick, disabled, tone = "bg-accent-500 text-black hover:bg-neutral-300" }: { children: ReactNode; onClick: () => void; disabled?: boolean; tone?: string }) {
   return (
     <button disabled={disabled} onClick={(e) => { onClick(); e.currentTarget.blur(); }}
-      className={`flex w-full items-center justify-between gap-2 rounded-md px-3 py-2.5 text-[13px] font-black uppercase italic text-white transition active:scale-[.98] disabled:bg-white/10 disabled:text-slate-400 ${tone}`}>
+      className={`flex w-full items-center justify-between gap-2 rounded-md px-3 py-2.5 text-[13px] font-black uppercase italic transition active:scale-[.98] disabled:bg-white/10 disabled:text-slate-400 ${tone.includes("accent") ? "" : "text-white"} ${tone}`}>
       {children}
     </button>
   );
@@ -273,7 +273,7 @@ export default function Garage({ game }: { game: Game }) {
   const rank = mastery(s, c.id);
   const tile = "flex flex-col items-center gap-0.5 rounded-md px-1 py-1.5 text-center text-[11px] ring-1 transition";
   const state = (id: string, price: number, reward?: string, on?: boolean) =>
-    on ? <b className="text-emerald-300">✓ стоит</b> : game.hasPart(id, reward) || id === "stock" ? <span className="text-slate-400">есть</span> : reward ? <span className="text-violet-300">🔒 трофей</span> : <b>{money(price)}</b>;
+    on ? <b className="text-emerald-300">Установлено</b> : game.hasPart(id, reward) || id === "stock" ? <span className="text-slate-400">есть</span> : reward ? <span className="text-violet-300">трофей</span> : <b>{money(price)}</b>;
   const serviceCost = (k: "fuel" | "repair") => Math.ceil(game.serviceCost(k) * (game.atStation ? 1 : 0.6));
 
   const photo = () => {
@@ -292,7 +292,7 @@ export default function Garage({ game }: { game: Game }) {
   };
 
   return (
-    <div className="absolute inset-0 z-30 flex flex-col bg-[#0b0d12] text-white">
+    <div className="absolute inset-0 z-30 flex flex-col bg-[#0d0d0d] text-white">
       <header className="flex flex-wrap items-center gap-x-5 gap-y-1 px-4 py-2 sm:px-6">
         <div className="text-2xl font-black uppercase italic">Гараж</div>
         <nav className="order-3 flex w-full gap-1 overflow-x-auto lg:order-none lg:w-auto">
@@ -303,7 +303,7 @@ export default function Garage({ game }: { game: Game }) {
         </nav>
         <div className="ml-auto flex items-center gap-3">
           <b className="text-lg italic tabular-nums">{money(s.money)}</b>
-          <button onClick={() => game.closeGarage()} className="rounded-md bg-white px-3 py-1.5 text-[12px] font-black uppercase italic text-black">Выехать ▸</button>
+          <button onClick={() => game.closeGarage()} className="rounded-md bg-white px-3 py-1.5 text-[12px] font-black uppercase italic text-black">Выехать</button>
         </div>
       </header>
 
@@ -313,7 +313,7 @@ export default function Garage({ game }: { game: Game }) {
           <div className="pointer-events-none absolute left-4 top-2">
             <div className="text-3xl font-black uppercase italic drop-shadow-[0_2px_8px_#000] sm:text-4xl">{c.name}</div>
             <div className="flex gap-2 text-[12px] font-bold">
-              <span className="-skew-x-12 bg-accent-500 px-2">×{stats.mult}</span>
+              <span className="-skew-x-12 bg-accent-500 px-2 text-black">×{stats.mult}</span>
               <span className="-skew-x-12 bg-white px-2 text-black">{MASTERY[rank.level].name}</span>
             </div>
           </div>
@@ -322,13 +322,13 @@ export default function Garage({ game }: { game: Game }) {
               <button key={v.name} onClick={(e) => { set({ view: k, yaw: v.yaw, auto: false }); e.currentTarget.blur(); }}
                 className={`rounded px-2 py-1 text-[11px] font-bold ${ctl.current.view === k ? "bg-white text-black" : "bg-black/55"}`}>{v.name}</button>
             ))}
-            <button onClick={(e) => { set({ auto: !ctl.current.auto }); e.currentTarget.blur(); }} className={`rounded px-2 py-1 text-[11px] font-bold ${ctl.current.auto ? "bg-accent-500" : "bg-black/55"}`}>⟳</button>
-            <button onClick={(e) => { set({ backdrop: (ctl.current.backdrop + 1) % BACKDROPS.length }); e.currentTarget.blur(); }} className="rounded bg-black/55 px-2 py-1 text-[11px] font-bold">🎬 {BACKDROPS[ctl.current.backdrop].name}</button>
-            <button onClick={(e) => { photo(); e.currentTarget.blur(); }} className="rounded bg-black/55 px-2 py-1 text-[11px] font-bold">📸 Фото</button>
+            <button onClick={(e) => { set({ auto: !ctl.current.auto }); e.currentTarget.blur(); }} className={`rounded px-2 py-1 text-[11px] font-bold ${ctl.current.auto ? "bg-accent-500 text-black" : "bg-black/55"}`}>Вращение</button>
+            <button onClick={(e) => { set({ backdrop: (ctl.current.backdrop + 1) % BACKDROPS.length }); e.currentTarget.blur(); }} className="rounded bg-black/55 px-2 py-1 text-[11px] font-bold">{BACKDROPS[ctl.current.backdrop].name}</button>
+            <button onClick={(e) => { photo(); e.currentTarget.blur(); }} className="rounded bg-black/55 px-2 py-1 text-[11px] font-bold">Фото</button>
           </div>
         </div>
 
-        <aside className="flex max-h-[42vh] w-full shrink-0 flex-col gap-2 overflow-y-auto bg-[#121620] p-3 md:max-h-none md:w-[340px]">
+        <aside className="flex max-h-[42vh] w-full shrink-0 flex-col gap-2 overflow-y-auto bg-[#161616] p-3 md:max-h-none md:w-[340px]">
           {tab === "cars" && (
             <>
               <div className="text-[13px] text-slate-300">{c.desc}</div>
@@ -340,11 +340,11 @@ export default function Garage({ game }: { game: Game }) {
               <Stat name="Тариф" value={stats.mult} base={current.mult} max={2.8} text={`×${stats.mult}`} />
               <div className="mt-auto">
                 {owned ? (
-                  <Action tone="bg-emerald-600 hover:bg-emerald-500" disabled={s.car === c.id} onClick={() => game.buyCar(c.id)}>{s.car === c.id ? "✓ Вы за рулём" : "Сесть за руль"}</Action>
+                  <Action tone="bg-emerald-600 hover:bg-emerald-500" disabled={s.car === c.id} onClick={() => game.buyCar(c.id)}>{s.car === c.id ? "Вы за рулём" : "Сесть за руль"}</Action>
                 ) : c.reward ? (
-                  <Action disabled onClick={() => {}}>🔒 Награда за «Охотников за привидениями»</Action>
+                  <Action disabled onClick={() => {}}>Награда за «Охотников за привидениями»</Action>
                 ) : locked ? (
-                  <Action disabled onClick={() => {}}><span>🔒 с {c.level} уровня</span><span>{money(c.price)}</span></Action>
+                  <Action disabled onClick={() => {}}><span>с {c.level} уровня</span><span>{money(c.price)}</span></Action>
                 ) : (
                   <Action disabled={s.money < c.price} onClick={() => game.buyCar(c.id)}><span>Купить</span><span>за {money(c.price)}</span></Action>
                 )}
@@ -363,7 +363,7 @@ export default function Garage({ game }: { game: Game }) {
                 const on = (look?.paint ?? "stock") === p.id;
                 return (
                   <button key={p.id} onClick={() => game.equip(c.id, "paint", p.id)} className={`${tile} ${on ? "bg-white/10 ring-white" : "ring-white/10 hover:bg-white/5"}`}>
-                    <i className="h-8 w-full -skew-x-12 rounded-sm" style={{ background: p.color < 0 ? "linear-gradient(90deg,#facc15,#f8fafc,#38bdf8)" : `#${p.color.toString(16).padStart(6, "0")}` }} />
+                    <i className="h-8 w-full -skew-x-12 rounded-sm" style={{ background: p.color < 0 ? "linear-gradient(90deg,#c9c9c9,#fafafa,#a5a5a5)" : `#${p.color.toString(16).padStart(6, "0")}` }} />
                     <span className="leading-tight">{p.name}</span>
                     {state(p.id, p.price, p.reward, on)}
                   </button>
@@ -383,7 +383,7 @@ export default function Garage({ game }: { game: Game }) {
                   const on = look?.[slot] === p.id;
                   return (
                     <button key={p.id} onClick={() => game.equip(c.id, slot, p.id)} className={`${tile} ${on ? "bg-white/10 ring-white" : "ring-white/10 hover:bg-white/5"}`}>
-                      <span className="text-2xl">{p.icon}</span>
+                      <span className="h-6 w-1.5 bg-white" />
                       <b className="leading-tight">{p.name}</b>
                       <span className="text-[11px] text-sky-300">{perkText(p.perk)}</span>
                       {state(p.id, p.price, p.reward, on)}
@@ -391,7 +391,7 @@ export default function Garage({ game }: { game: Game }) {
                   );
                 })}
               </div>
-              <Action tone="bg-white/15 hover:bg-white/25" onClick={shuffle}>🎲 Случайный образ из своих</Action>
+              <Action tone="bg-white/15 hover:bg-white/25" onClick={shuffle}>Случайный образ из своих</Action>
             </>
           )}
           {owned && tab === "tune" && (
@@ -407,7 +407,7 @@ export default function Garage({ game }: { game: Game }) {
                 return (
                   <div key={p.key}>
                     <div className="text-[12px] uppercase text-slate-300">{p.name}</div>
-                    <input type="range" min={-2} max={2} step={1} value={v} onChange={(e) => game.setSetup(c.id, p.key, Number(e.target.value))} className="w-full accent-[#e11d48]" />
+                    <input type="range" min={-2} max={2} step={1} value={v} onChange={(e) => game.setSetup(c.id, p.key, Number(e.target.value))} className="w-full accent-[#4a4a4a]" />
                     <div className="flex justify-between text-[11px] text-slate-400"><span>{p.low}</span><span>{p.high}</span></div>
                   </div>
                 );
@@ -426,10 +426,10 @@ export default function Garage({ game }: { game: Game }) {
                   <div className="h-2 bg-white/10"><div className={`h-full ${v > 60 ? "bg-emerald-400" : v > 30 ? "bg-orange-400" : "bg-rose-500"}`} style={{ width: `${v}%` }} /></div>
                 </div>
               ))}
-              <Action disabled={serviceCost("repair") <= 0 || s.money < serviceCost("repair")} onClick={() => game.garageService("repair")}><span>🔧 Ремонт</span><span>{money(serviceCost("repair"))}</span></Action>
-              <Action disabled={serviceCost("fuel") <= 0 || s.money < serviceCost("fuel")} onClick={() => game.garageService("fuel")}><span>⛽ Заправка</span><span>{money(serviceCost("fuel"))}</span></Action>
-              <Action disabled={s.clean >= 99 || s.money < game.washCost()} onClick={() => game.washCar()}><span>🧽 Мойка</span><span>{money(game.washCost())}</span></Action>
-              <Action tone="bg-white/15 hover:bg-white/25" onClick={() => game.horn()}>📯 Проверить клаксон</Action>
+              <Action disabled={serviceCost("repair") <= 0 || s.money < serviceCost("repair")} onClick={() => game.garageService("repair")}><span>Ремонт</span><span>{money(serviceCost("repair"))}</span></Action>
+              <Action disabled={serviceCost("fuel") <= 0 || s.money < serviceCost("fuel")} onClick={() => game.garageService("fuel")}><span>Заправка</span><span>{money(serviceCost("fuel"))}</span></Action>
+              <Action disabled={s.clean >= 99 || s.money < game.washCost()} onClick={() => game.washCar()}><span>Мойка</span><span>{money(game.washCost())}</span></Action>
+              <Action tone="bg-white/15 hover:bg-white/25" onClick={() => game.horn()}>Проверить клаксон</Action>
             </>
           )}
           {tab === "mastery" && (
@@ -449,7 +449,7 @@ export default function Garage({ game }: { game: Game }) {
             const done = s.missionsDone.includes(id);
             return (
               <div key={id} className={`shrink-0 rounded-md px-3 py-1.5 text-[12px] ring-1 ${done ? "bg-emerald-400/10 ring-emerald-400/40" : "ring-white/10"}`}>
-                <b>{done ? "✓" : "🔒"} {name}</b>
+                <b>{done ? "Открыто:" : "Закрыто:"} {name}</b>
                 <div className={done ? "text-emerald-200" : "text-slate-400"}>{rewardsFor(id).join(" · ")}</div>
               </div>
             );

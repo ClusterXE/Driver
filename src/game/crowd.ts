@@ -28,6 +28,8 @@ export interface Person {
   signal?: { node: number; alongX: boolean };
   dog?: boolean;
   hidden?: boolean;
+  /** ушёл спать: не рисуется и не сталкивается */
+  asleep?: boolean;
   /** клиент такси: ему можно подойти к машине по проезжей части */
   free?: boolean;
 }
@@ -82,13 +84,14 @@ export class Crowd {
     this.people = this.people.filter((p) => !set.has(p));
   }
 
-  update(dt: number, time: number, focus: THREE.Vector3, rain: boolean, player: { x: number; z: number; h: number; speed: number }) {
+  update(dt: number, time: number, focus: THREE.Vector3, rain: boolean, player: { x: number; z: number; h: number; speed: number }, night = 0) {
     let n = 0;
     let legs = 0;
     let um = 0;
     let sg = 0;
     let dg = 0;
     for (const p of this.people) {
+      p.asleep = !p.free && (p.phase * 7.31) % 1 < night * 0.72;
       p.scare = Math.max(0, p.scare - dt);
       p.wait = Math.max(0, p.wait - dt);
       let moving = false;
@@ -163,7 +166,7 @@ export class Crowd {
           moving = true;
         }
       }
-      if (p.hidden || Math.abs(p.x - focus.x) + Math.abs(p.z - focus.z) > 130) continue;
+      if (p.hidden || p.asleep || Math.abs(p.x - focus.x) + Math.abs(p.z - focus.z) > 130) continue;
       if (n >= MAX) break;
       const t = time * (p.pose === "run" ? 11 : 7) + p.phase;
       let y = height(p.x, p.z) + 0.12 + p.lift;

@@ -8,7 +8,14 @@ export const ROAD_HALF = 5;
 export const WALK = 8; // край тротуара от оси дороги
 export const BOUNDS = { x0: -242, x1: 198, z0: -190, z1: 186 };
 /** загород к востоку от города */
-export const COUNTRY = { x0: 198, x1: 640, z0: -14, z1: 150 };
+export const COUNTRY = { x0: 198, x1: 640, z0: -190, z1: 320 };
+/** деревянные мосты через загородную часть реки */
+export const WILD_BRIDGES = [330, 560];
+/** холмы северной и южной части загорода: [x, z, радиус, высота] */
+const HILLS: [number, number, number, number][] = [
+  [390, -100, 46, 5], [272, -130, 40, 4], [510, -70, 36, 3.5], [620, -150, 50, 7], [240, -200, 50, 6], [470, -185, 44, 5],
+  [610, 245, 55, 6], [460, 225, 40, 3.5], [345, 255, 36, 3], [300, 320, 60, 7], [480, 330, 55, 6], [650, 130, 34, 4],
+];
 export const RIVER = { z0: -46, z1: -22 };
 export const CANAL = { x0: 86, x1: 98, z0: -22 };
 export const RAIL_X = -92;
@@ -31,7 +38,14 @@ export const smooth = (a: number, b: number, v: number) => {
 
 /** Высота рельефа без мостов */
 export function groundHeight(x: number, z: number) {
-  return 9 * smooth(-128, -205, x) * smooth(-76, -150, z) + 6 * smooth(132, 186, x) * smooth(16, 110, z) * (1 - smooth(192, 224, x));
+  let hills = 0;
+  if (x > 215 && (z < -52 || z > 172))
+    for (const [hx, hz, r, h] of HILLS) {
+      const d = Math.hypot(x - hx, z - hz) / r;
+      if (d < 1) hills += h * (1 - d * d) ** 2;
+    }
+  if (hills) hills *= smooth(215, 250, x) * (z < 0 ? smooth(-52, -72, z) : smooth(172, 196, z));
+  return hills + 9 * smooth(-128, -205, x) * smooth(-76, -150, z) + 6 * smooth(132, 186, x) * smooth(16, 110, z) * (1 - smooth(192, 224, x));
 }
 
 /** Высота проезжей поверхности (с учётом арок мостов) */
@@ -65,6 +79,8 @@ export interface Edge {
   lens: number[];
   len: number;
   name: string;
+  /** грунтовый просёлок */
+  dirt?: boolean;
 }
 
 export const NODES: Node[] = [];
@@ -226,11 +242,45 @@ addEdge("road", [{ x: 420, z: 80 }, { x: 500, z: 80 }, ...curve({ x: 500, z: 80 
 addEdge("road", [...curve({ x: 420, z: 80 }, { x: 436, z: 10 }, { x: 486, z: 10 }), { x: 590, z: 10 }], "Аэропортовое шоссе");
 addEdge("road", [...curve({ x: 590, z: 10 }, { x: 624, z: 14 }, { x: 618, z: 66 }), ...curve({ x: 618, z: 66 }, { x: 610, z: 122 }, { x: 540, z: 116 })], "Объездная");
 
+// деревни и просёлки: север за рекой и юг за трюк-парком
+const road = (name: string, pts: V2[], dirt = false) => {
+  addEdge("road", pts, name);
+  EDGES[EDGES.length - 1].dirt = dirt;
+};
+const P = (x: number, z: number) => ({ x, z });
+road("Сосновский тракт", [...curve(P(262, 0), P(330, -2), P(330, -18)), ...curve(P(330, -60), P(330, -80), P(330, -96))]);
+road("Озёрная дорога", curve(P(330, -96), P(332, -150), P(440, -140), 16));
+road("Хуторской просёлок", curve(P(440, -140), P(510, -172), P(560, -110), 16), true);
+road("Старая гать", curve(P(330, -96), P(420, -40), P(560, -110), 20), true);
+road("Мельничный спуск", [P(560, -110), P(560, -60), P(560, -14), ...curve(P(560, -14), P(560, 10), P(590, 10))], true);
+road("Зареченское шоссе", curve(P(540, 116), P(576, 180), P(520, 220), 16));
+road("Медовый просёлок", curve(P(520, 220), P(490, 286), P(400, 272), 16), true);
+road("Лесная дорога", curve(P(400, 272), P(286, 288), P(270, 220), 16), true);
+road("Кордонный тракт", [...curve(P(270, 220), P(268, 150), P(352, 168), 14), ...curve(P(352, 168), P(420, 184), P(420, 130)), P(420, 80)], true);
+road("Полевая тропа", curve(P(270, 220), P(340, 250), P(400, 272)), true);
+
+/** лежит ли точка (с запасом) на проезжей части улицы, шоссе, двора или аллеи */
+export function onCarriageway(x: number, z: number, pad = 0.6) {
+  for (const e of EDGES) {
+    const half = (e.kind === "street" || e.kind === "road" ? ROAD_HALF : 2.8) + pad;
+    for (let k = 1; k < e.pts.length; k++) {
+      const a = e.pts[k - 1];
+      const b = e.pts[k];
+      if (x < Math.min(a.x, b.x) - half || x > Math.max(a.x, b.x) + half || z < Math.min(a.z, b.z) - half || z > Math.max(a.z, b.z) + half) continue;
+      const vx = b.x - a.x;
+      const vz = b.z - a.z;
+      const t = Math.max(0, Math.min(1, ((x - a.x) * vx + (z - a.z) * vz) / (vx * vx + vz * vz || 1)));
+      if (Math.hypot(x - a.x - vx * t, z - a.z - vz * t) < half) return true;
+    }
+  }
+  return false;
+}
+
 /** сетка проезжей части (1 м) — пешеходы на неё не заходят вне переходов */
 const GX = -250;
 const GZ = -200;
 const GW = 910;
-const GH = 400;
+const GH = 540;
 let roadGrid: Uint8Array | null = null;
 export function isRoad(x: number, z: number) {
   if (!roadGrid) {

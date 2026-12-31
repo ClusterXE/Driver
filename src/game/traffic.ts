@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { buildCar, cityMaterial, type CarMesh } from "./assets";
 import type { Barrier } from "./city";
+import { collisionOffsets, extraLength, procedural } from "./vehicles";
 import { EDGES, NODES, RAIL_X, RIVER, height, lightState, type V2 } from "./map";
 import { connector, endNode, lanePoints, legTangent, trimAt, startNode, type Leg } from "./nav";
 
@@ -44,11 +45,15 @@ export interface Npc {
   /** машина из пробки: исчезает, когда пробка рассосалась и игрок далеко */
   temp?: boolean;
   expired?: boolean;
+  /** добавка к половине длины и точки столкновения вдоль кузова */
+  len: number;
+  offs: number[];
 }
 
 interface Point {
   x: number;
   z: number;
+  len?: number;
 }
 
 export class Traffic {
@@ -76,8 +81,8 @@ export class Traffic {
   constructor(scene: THREE.Scene, barriers: Barrier[]) {
     this.barriers = barriers;
     scene.add(this.group, this.train);
-    const models = ["car_sedan", "car_hatchback", "car_stationwagon", "compact", "car_sedan", "van", "car_hatchback", "car_police", "compact"];
-    for (let k = 0; k < 46; k++) this.addCar(models[k % models.length], false);
+    const models = ["car_sedan", "car_hatchback", "car_stationwagon", "compact", "car_sedan", "van", "car_hatchback", "car_police", "compact", "bus", "moto", "moto"];
+    for (let k = 0; k < 52; k++) this.addCar(models[k % models.length], false);
     this.buildTrain();
     this.buildWaterLife();
   }
@@ -113,7 +118,7 @@ export class Traffic {
   }
 
   private addCar(model: string, fleet: boolean) {
-    const mesh = buildCar(model, this.material);
+    const mesh = procedural(model) ?? buildCar(model, this.material);
     const beam = new THREE.Mesh(new THREE.CircleGeometry(1.7, 16), this.glow);
     beam.rotation.x = -Math.PI / 2;
     beam.scale.set(1, 2, 1);
@@ -131,7 +136,7 @@ export class Traffic {
     const leg: Leg = { edge: edge.id, dir: Math.random() < 0.5 ? 1 : -1 };
     const car: Npc = {
       mesh, leg, path: new Path(this.lanePath(leg)), connectorLen: 0, holds: -1, speed: 0,
-      cruise: 7 + Math.random() * 4, x: 0, z: 0, heading: 0, wait: 0, ghost: 0, stun: 0, fleet,
+      cruise: model === "moto" ? 11 + Math.random() * 3 : model === "bus" ? 6 + Math.random() : 7 + Math.random() * 4, len: extraLength(model), offs: collisionOffsets(model), x: 0, z: 0, heading: 0, wait: 0, ghost: 0, stun: 0, fleet,
     };
     car.path.d = Math.random() * car.path.len * 0.6;
     const p = car.path.at(car.path.d);
@@ -303,8 +308,9 @@ export class Traffic {
       const check = (o: Point, reach: number, width = 1.9) => {
         const dx = o.x - c.x;
         const dz = o.z - c.z;
-        if (Math.abs(dx) > reach || Math.abs(dz) > reach) return;
-        const ahead = dx * fx + dz * fz;
+        if (Math.abs(dx) > reach + 5 || Math.abs(dz) > reach + 5) return;
+        const gap = c.len + (o.len ?? 0);
+        const ahead = dx * fx + dz * fz - gap;
         const side = Math.abs(dx * fz - dz * fx);
         if (ahead > 0.5 && ahead < reach && side < width) {
           target = Math.min(target, ahead < 6.8 ? 0 : (ahead - 6.8) * 1.6);

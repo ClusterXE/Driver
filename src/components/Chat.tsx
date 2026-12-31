@@ -9,18 +9,18 @@ export default function Chat({ game, touch }: { game: Game; touch: boolean }) {
   const mood = c.mood >= 75 ? { text: "доволен", color: "bg-emerald-400" } : c.mood >= 40 ? { text: "спокоен", color: "bg-sky-400" } : { text: "раздражён", color: "bg-rose-400" };
   const shown = c.messages.slice(-3);
   return (
-    <div className={`absolute right-2 z-10 flex w-[320px] max-w-[calc(100vw-16px)] origin-bottom-right flex-col text-slate-100 [@media(max-height:560px)]:scale-[.72] ${touch ? "bottom-28" : "bottom-3"}`}>
+    <div className={`absolute right-2 z-10 flex w-[320px] max-w-[calc(100vw-16px)] origin-bottom-right flex-col text-slate-100 [@media(max-height:560px)]:scale-[.72] ${touch ? "bottom-28" : "bottom-[222px] max-[900px]:bottom-[168px] [@media(max-height:560px)]:!bottom-[150px]"}`}>
       <Caller game={game} />
-    <div className="flex flex-col overflow-hidden rounded-2xl bg-[#10131a]/92 shadow-2xl ring-1 ring-white/10 backdrop-blur">
+    <div className="flex flex-col overflow-hidden rounded-2xl bg-[#131313]/92 shadow-2xl ring-1 ring-white/10 backdrop-blur">
       <div className="flex items-center gap-2 border-b border-white/[.07] px-3 py-2">
-        <div className="flex h-8 w-8 items-center justify-center rounded-full bg-accent-500 text-sm font-bold text-white">{(c.name || game.caller?.name || "?")[0]}</div>
+        <div className="flex h-8 w-8 items-center justify-center rounded-full bg-accent-500 text-sm font-bold text-black">{(c.name || game.caller?.name || "?")[0]}</div>
         <div className="min-w-0 flex-1">
           <div className="truncate text-[12px] font-semibold">{c.name || game.caller?.name}</div>
           <div className="text-[10px] text-slate-500">{c.story ? "задание" : mood.text}</div>
         </div>
         <button onClick={(e) => { c.setAuto(!c.auto); game.emit(); e.currentTarget.blur(); }} title="Отвечать пассажиру автоматически"
           className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${c.auto ? "bg-emerald-400/20 text-emerald-300" : "bg-white/[.06] text-slate-400"}`}>
-          🤖 авто
+          авто
         </button>
         <div className="h-1 w-14 overflow-hidden rounded-full bg-white/10">
           <div className={`h-full transition-all duration-500 ${mood.color}`} style={{ width: `${c.mood}%` }} />

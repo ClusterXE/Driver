@@ -65,46 +65,46 @@ export const PAINTS: Paint[] = [
 ];
 
 export const PARTS: Part[] = [
-  { id: "sp_sport", slot: "spoiler", name: "Спорт-антикрыло", icon: "🪽", price: 2500, perk: { grip: 0.6 } },
-  { id: "sp_duck", slot: "spoiler", name: "«Утиный хвост»", icon: "🦆", price: 1400, perk: { speed: 0.5 } },
-  { id: "sp_dino", slot: "spoiler", name: "Хребет ти-рекса", icon: "🦖", price: 0, reward: "dino", perk: { accel: 1.2 } },
-  { id: "sp_bat", slot: "spoiler", name: "Крылья летучей мыши", icon: "🦇", price: 0, reward: "batman", perk: { grip: 1, speed: 0.5 } },
-  { id: "sp_cape", slot: "spoiler", name: "Супер-плащ", icon: "🦸", price: 0, reward: "super", perk: { comfort: 0.15 } },
-  { id: "sp_marseille", slot: "spoiler", name: "Марсельское крыло", icon: "🏁", price: 0, reward: "taxi", perk: { speed: 1.5 } },
+  { id: "sp_sport", slot: "spoiler", name: "Спорт-антикрыло", icon: "", price: 2500, perk: { grip: 0.6 } },
+  { id: "sp_duck", slot: "spoiler", name: "«Утиный хвост»", icon: "", price: 1400, perk: { speed: 0.5 } },
+  { id: "sp_dino", slot: "spoiler", name: "Хребет ти-рекса", icon: "", price: 0, reward: "dino", perk: { accel: 1.2 } },
+  { id: "sp_bat", slot: "spoiler", name: "Крылья летучей мыши", icon: "", price: 0, reward: "batman", perk: { grip: 1, speed: 0.5 } },
+  { id: "sp_cape", slot: "spoiler", name: "Супер-плащ", icon: "", price: 0, reward: "super", perk: { comfort: 0.15 } },
+  { id: "sp_marseille", slot: "spoiler", name: "Марсельское крыло", icon: "", price: 0, reward: "taxi", perk: { speed: 1.5 } },
 
-  { id: "rf_rack", slot: "roof", name: "Багажник с чемоданами", icon: "🧳", price: 900, perk: { mult: 0.03 } },
-  { id: "rf_surf", slot: "roof", name: "Доска для сёрфа", icon: "🏄", price: 1800, perk: { mult: 0.04 } },
-  { id: "rf_duck", slot: "roof", name: "Резиновая утка", icon: "🐥", price: 3000, perk: { mult: 0.05 } },
-  { id: "rf_ghost", slot: "roof", name: "Протонный ранец", icon: "👻", price: 0, reward: "ghosts", perk: { mult: 0.08 } },
-  { id: "rf_siren", slot: "roof", name: "Геройская мигалка", icon: "🚨", price: 0, reward: "hero", perk: { mult: 0.1 } },
-  { id: "rf_pizza", slot: "roof", name: "Гигантская пицца", icon: "🍕", price: 0, reward: "turtles", perk: { mult: 0.06 } },
-  { id: "rf_cat", slot: "roof", name: "Кошачьи ушки", icon: "🐈", price: 0, reward: "case_cat", perk: { mult: 0.05 } },
-  { id: "rf_bag", slot: "roof", name: "Чемодан учёного", icon: "💼", price: 0, reward: "case_bag", perk: { accel: 0.6 } },
-  { id: "rf_lamp", slot: "roof", name: "Возвращённый фонарь", icon: "🏮", price: 0, reward: "case_van", perk: { comfort: 0.1 } },
+  { id: "rf_rack", slot: "roof", name: "Багажник с чемоданами", icon: "", price: 900, perk: { mult: 0.03 } },
+  { id: "rf_surf", slot: "roof", name: "Доска для сёрфа", icon: "", price: 1800, perk: { mult: 0.04 } },
+  { id: "rf_duck", slot: "roof", name: "Резиновая утка", icon: "", price: 3000, perk: { mult: 0.05 } },
+  { id: "rf_ghost", slot: "roof", name: "Протонный ранец", icon: "", price: 0, reward: "ghosts", perk: { mult: 0.08 } },
+  { id: "rf_siren", slot: "roof", name: "Геройская мигалка", icon: "", price: 0, reward: "hero", perk: { mult: 0.1 } },
+  { id: "rf_pizza", slot: "roof", name: "Гигантская пицца", icon: "", price: 0, reward: "turtles", perk: { mult: 0.06 } },
+  { id: "rf_cat", slot: "roof", name: "Кошачьи ушки", icon: "", price: 0, reward: "case_cat", perk: { mult: 0.05 } },
+  { id: "rf_bag", slot: "roof", name: "Чемодан учёного", icon: "", price: 0, reward: "case_bag", perk: { accel: 0.6 } },
+  { id: "rf_lamp", slot: "roof", name: "Возвращённый фонарь", icon: "", price: 0, reward: "case_van", perk: { comfort: 0.1 } },
 
-  { id: "ne_cyan", slot: "neon", name: "Бирюзовый неон", icon: "💠", price: 1500, perk: { mult: 0.02 } },
-  { id: "ne_pink", slot: "neon", name: "Розовый неон", icon: "🌸", price: 1500, perk: { mult: 0.02 } },
-  { id: "ne_orange", slot: "neon", name: "Янтарный неон", icon: "🔶", price: 1500, perk: { mult: 0.02 } },
-  { id: "ne_ufo", slot: "neon", name: "Антиграв пришельцев", icon: "🛸", price: 0, reward: "aliens", perk: { accel: 1, comfort: 0.1 } },
+  { id: "ne_cyan", slot: "neon", name: "Бирюзовый неон", icon: "", price: 1500, perk: { mult: 0.02 } },
+  { id: "ne_pink", slot: "neon", name: "Розовый неон", icon: "", price: 1500, perk: { mult: 0.02 } },
+  { id: "ne_orange", slot: "neon", name: "Янтарный неон", icon: "", price: 1500, perk: { mult: 0.02 } },
+  { id: "ne_ufo", slot: "neon", name: "Антиграв пришельцев", icon: "", price: 0, reward: "aliens", perk: { accel: 1, comfort: 0.1 } },
 
-  { id: "rm_white", slot: "rims", name: "Белые диски", icon: "⚪", price: 700 },
-  { id: "rm_red", slot: "rims", name: "Красные диски", icon: "🔴", price: 900 },
-  { id: "rm_gold", slot: "rims", name: "Золотые диски", icon: "🟡", price: 4000, perk: { mult: 0.03 } },
+  { id: "rm_white", slot: "rims", name: "Белые диски", icon: "", price: 700 },
+  { id: "rm_red", slot: "rims", name: "Красные диски", icon: "", price: 900 },
+  { id: "rm_gold", slot: "rims", name: "Золотые диски", icon: "", price: 4000, perk: { mult: 0.03 } },
 
-  { id: "dc_stripes", slot: "decal", name: "Гоночные полосы", icon: "🏎️", price: 800 },
-  { id: "dc_checker", slot: "decal", name: "Шашечки", icon: "🚖", price: 1000, perk: { mult: 0.02 } },
-  { id: "dc_flames", slot: "decal", name: "Языки пламени", icon: "🔥", price: 2200, perk: { accel: 0.4 } },
-  { id: "dc_web", slot: "decal", name: "Паутина", icon: "🕷️", price: 0, reward: "spider", perk: { grip: 1.2 } },
+  { id: "dc_stripes", slot: "decal", name: "Гоночные полосы", icon: "", price: 800 },
+  { id: "dc_checker", slot: "decal", name: "Шашечки", icon: "", price: 1000, perk: { mult: 0.02 } },
+  { id: "dc_flames", slot: "decal", name: "Языки пламени", icon: "", price: 2200, perk: { accel: 0.4 } },
+  { id: "dc_web", slot: "decal", name: "Паутина", icon: "", price: 0, reward: "spider", perk: { grip: 1.2 } },
 
-  { id: "hr_melody", slot: "horn", name: "Весёлая мелодия", icon: "🎺", price: 1000 },
-  { id: "hr_roar", slot: "horn", name: "Рёв динозавра", icon: "📢", price: 0, reward: "dino" },
-  { id: "hr_wail", slot: "horn", name: "Вой ловца", icon: "📣", price: 0, reward: "ghost" },
+  { id: "hr_melody", slot: "horn", name: "Весёлая мелодия", icon: "", price: 1000 },
+  { id: "hr_roar", slot: "horn", name: "Рёв динозавра", icon: "", price: 0, reward: "dino" },
+  { id: "hr_wail", slot: "horn", name: "Вой ловца", icon: "", price: 0, reward: "ghost" },
 ];
 
 /** что получает водитель за задание */
 export const rewardsFor = (mission: string) => [
   ...PAINTS.filter((p) => p.reward === mission).map((p) => `краска «${p.name}»`),
-  ...PARTS.filter((p) => p.reward === mission).map((p) => `${p.icon} ${p.name}`),
+  ...PARTS.filter((p) => p.reward === mission).map((p) => `${p.name}`),
 ];
 
 export const TUNE_STAGES = [

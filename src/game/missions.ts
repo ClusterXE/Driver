@@ -52,7 +52,7 @@ export interface Mission {
 
 export const MISSIONS: Mission[] = [
   {
-    id: "turtles", icon: "🐢", title: "Пицца для черепашек", client: "Черепашки-ниндзя", figure: "turtles", group: "hero", reward: 2600,
+    id: "turtles", icon: "", title: "Пицца для черепашек", client: "Черепашки-ниндзя", figure: "turtles", group: "hero", reward: 2600,
     brief: "Забрать пиццу и успеть к люку, пока горячая. Заодно подбросить самих черепашек.",
     stages: [
       { at: [-30, 176], place: "Пиццерия «У Сенсея»", goal: "Заберите пиццу", sign: ["ПИЦЦА", "#b91c1c"], intro: ["Донателло", "Бро, заказ горит! Пиццерия на Южной, гони!"] },
@@ -61,7 +61,7 @@ export const MISSIONS: Mission[] = [
     ],
   },
   {
-    id: "spider", icon: "🕷️", title: "Паутина закончилась", client: "Человек-паук", figure: "spider", group: "hero", reward: 3200,
+    id: "spider", icon: "", title: "Паутина закончилась", client: "Человек-паук", figure: "spider", group: "hero", reward: 3200,
     brief: "Паук без паутины. Гоблин уже над городом — догоняйте по контрольным точкам.",
     stages: [
       { at: [-10, 56], place: "Площадь", goal: "Заберите Паука на площади", board: true, say: ["Человек-паук", "Картриджи пустые, а Гоблин украл кассу. Дружелюбный сосед просит подвезти!"] },
@@ -72,7 +72,7 @@ export const MISSIONS: Mission[] = [
     ],
   },
   {
-    id: "batman", icon: "🦇", title: "Бэтмобиль в ремонте", client: "Бэтмен", figure: "bat", group: "hero", reward: 3600,
+    id: "batman", icon: "", title: "Бэтмобиль в ремонте", client: "Бэтмен", figure: "bat", group: "hero", reward: 3600,
     brief: "Джокер на свободе, а Бэтмобиль на эвакуаторе. Перехватите фургон клоуна.",
     stages: [
       { at: [-232, 60], place: "Тёмный переулок", goal: "Заберите Бэтмена", board: true, say: ["Бэтмен", "Мне нужна твоя машина. И ты. Фургон Джокера уходит на восток."] },
@@ -82,7 +82,7 @@ export const MISSIONS: Mission[] = [
     ],
   },
   {
-    id: "super", icon: "🦸", title: "Осторожно, криптонит", client: "Кларк Кент", figure: "super", group: "hero", reward: 3000,
+    id: "super", icon: "", title: "Осторожно, криптонит", client: "Кларк Кент", figure: "super", group: "hero", reward: 3000,
     brief: "Супермен ослаб рядом с криптонитом. Довезите плавно: три удара — и миссия провалена.",
     fragile: 3,
     stages: [
@@ -92,7 +92,7 @@ export const MISSIONS: Mission[] = [
     ],
   },
   {
-    id: "ghost", icon: "👻", title: "Кто заказывал ловцов?", client: "Охотник за привидениями", figure: "ghost", group: "hero", reward: 2200,
+    id: "ghost", icon: "", title: "Кто заказывал ловцов?", client: "Охотник за привидениями", figure: "ghost", group: "hero", reward: 2200,
     brief: "Ночной вызов: три аномалии по городу. Чем быстрее, тем меньше слизи.",
     stages: [
       { at: [0, 0], place: "Штаб ловцов", goal: "Заберите охотника", board: true, say: ["Питер В.", "Протонный ранец в багажник, и поехали. Нет, он не взорвётся. Скорее всего."] },
@@ -102,7 +102,7 @@ export const MISSIONS: Mission[] = [
     ],
   },
   {
-    id: "mafia", icon: "🔫", title: "Семейные разборки", client: "Дон Витторио", figure: "don", group: "action", reward: 4200,
+    id: "mafia", icon: "", title: "Семейные разборки", client: "Дон Витторио", figure: "don", group: "action", reward: 4200,
     brief: "Респектабельный клиент, тихий маршрут... пока не появились конкуренты.",
     stages: [
       { at: [-64, -68], place: "Ресторан «Палермо»", goal: "Заберите клиента у ресторана", board: true, sign: ["PALERMO", "#7f1d1d"], say: ["Дон", "Buonasera. В порт, и без лишних вопросов."] },
@@ -112,7 +112,7 @@ export const MISSIONS: Mission[] = [
     ],
   },
   {
-    id: "taxi", icon: "🏁", title: "Марсельский экспресс", client: "Эмильен", figure: "cop", group: "action", reward: 3800, taxiFilm: true,
+    id: "taxi", icon: "", title: "Марсельский экспресс", client: "Эмильен", figure: "cop", group: "action", reward: 3800, taxiFilm: true,
     brief: "Полицейский без прав опаздывает на рейс министра. Белый седан, антикрыло и никаких правил.",
     stages: [
       { at: [-30, 0], place: "Комиссариат", goal: "Заберите Эмильена", board: true, say: ["Эмильен", "Я восемь раз сдавал на права... Даниэль, то есть водитель, выручай! Самолёт министра ждать не будет."] },
@@ -121,7 +121,7 @@ export const MISSIONS: Mission[] = [
     ],
   },
   {
-    id: "case_bag", icon: "🧳", title: "Дело о чемодане", client: "Инспектор Громов", figure: "detective", group: "case", reward: 1800,
+    id: "case_bag", icon: "", title: "Дело о чемодане", client: "Инспектор Громов", figure: "detective", group: "case", reward: 1800,
     brief: "Из такси пропал чемодан. Соберите три улики и назовите вора.",
     stages: [
       { at: [-30, -68], place: "Стоянка такси", goal: "Встретьте инспектора", board: true, say: ["Громов", "Чемодан учёного исчез на этой стоянке. Начнём со свидетелей."] },
@@ -132,7 +132,7 @@ export const MISSIONS: Mission[] = [
     verdict: { question: "Кто взял чемодан?", options: ["Борис: чёрный плащ, молчит", "Семён: зелёная куртка, простужен", "Рита: красный шарф, нервничает"], correct: 1, win: "Зелёная куртка, насморк и буква «С» — всё сходится. Чемодан у Семёна!", lose: "Мимо. Пока мы извинялись, настоящий вор ушёл." },
   },
   {
-    id: "case_cat", icon: "🐈", title: "Кто увёл кота мэра", client: "Помощница мэра", figure: "lady", group: "case", reward: 2000,
+    id: "case_cat", icon: "", title: "Кто увёл кота мэра", client: "Помощница мэра", figure: "lady", group: "case", reward: 2000,
     brief: "Кот по имени Бюджет исчез. Мэр безутешен.",
     stages: [
       { at: [0, 56], place: "Мэрия", goal: "Заберите помощницу", board: true, say: ["Алиса", "Кот пропал в полдень. На подоконнике — рыбья чешуя."] },
@@ -143,7 +143,7 @@ export const MISSIONS: Mission[] = [
     verdict: { question: "У кого кот?", options: ["Повар Гена: любит рыбу", "Швея Зоя: ходит с огромной сумкой", "Охранник Пётр: спал на посту"], correct: 1, win: "Зоя шила коту жилетку и «забыла» вернуть. Мэр счастлив!", lose: "Там только фикус. Кот вернулся сам, а гонорар — нет." },
   },
   {
-    id: "case_van", icon: "🚐", title: "Ночной фургон", client: "Инспектор Громов", figure: "detective", group: "case", reward: 2800,
+    id: "case_van", icon: "", title: "Ночной фургон", client: "Инспектор Громов", figure: "detective", group: "case", reward: 2800,
     brief: "Кто по ночам вывозит фонари? След ведёт за город.",
     stages: [
       { at: [-120, 120], place: "Пустой фонарный столб", goal: "Осмотрите место кражи", board: true, say: ["Громов", "Следы шин фургона и солома. Солома в центре города!"] },

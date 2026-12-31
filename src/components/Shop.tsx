@@ -11,15 +11,15 @@ import { Btn, money } from "./ui";
 function Preview({ kind, level = 1 }: { kind: string; level?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => mountPreview(ref.current!, kind, level), [kind, level]);
-  return <canvas ref={ref} className="h-36 w-full shrink-0 bg-[radial-gradient(ellipse_at_50%_90%,rgba(225,29,72,.28),rgba(56,189,248,.08)_55%,transparent)] object-contain" />;
+  return <canvas ref={ref} className="h-36 w-full shrink-0 bg-[radial-gradient(ellipse_at_50%_90%,rgba(74,74,74,.28),rgba(165,165,165,.08)_55%,transparent)] object-contain" />;
 }
 
 function Card({ kind, level, title, desc, tag, children }: { kind: string; level?: number; title: string; desc: string; tag?: string; children: ReactNode }) {
   return (
-    <div className="flex flex-col overflow-hidden rounded-xl bg-[#171b25] ring-1 ring-white/10 transition hover:ring-white/30">
+    <div className="flex flex-col overflow-hidden rounded-xl bg-[#1b1b1b] ring-1 ring-white/10 transition hover:ring-white/30">
       <div className="relative">
         <Preview kind={kind} level={level} />
-        {tag && <span className="absolute left-2 top-2 -skew-x-12 bg-white px-2 py-0.5 text-[11px] font-black italic text-[#10131a]">{tag}</span>}
+        {tag && <span className="absolute left-2 top-2 -skew-x-12 bg-white px-2 py-0.5 text-[11px] font-black italic text-[#131313]">{tag}</span>}
       </div>
       <div className="flex flex-1 flex-col gap-2 p-3">
         <div>
@@ -35,7 +35,7 @@ function Card({ kind, level, title, desc, tag, children }: { kind: string; level
 function Buy({ game, cost, onClick, label = "Купить" }: { game: Game; cost: number; onClick: () => void; label?: string }) {
   return (
     <button disabled={game.save.money < cost} onClick={(e) => { onClick(); e.currentTarget.blur(); }}
-      className="mt-auto flex w-full items-center justify-between rounded-md bg-accent-500 px-3 py-2.5 text-[13px] font-black uppercase italic text-white transition hover:bg-accent-400 active:scale-[.98] disabled:bg-white/10 disabled:text-slate-400">
+      className="mt-auto flex w-full items-center justify-between rounded-md bg-accent-500 px-3 py-2.5 text-[13px] font-black uppercase italic text-black transition hover:bg-neutral-300 active:scale-[.98] disabled:bg-white/10 disabled:text-slate-400">
       <span>{label}</span>
       <span className="tabular-nums">за {money(cost)}</span>
     </button>
@@ -60,14 +60,14 @@ function LevelCard({ game, item, level, onBuy }: { game: Game; item: ShopItem<st
             className={`flex flex-col rounded-md border-t-4 px-1.5 py-1 text-left transition ${i < level ? "border-emerald-400 bg-emerald-400/10" : i === level ? "border-accent-500 bg-white/[.08]" : "border-white/15 bg-white/[.03] text-slate-400"} ${sel === i ? "ring-1 ring-white" : ""}`}>
             <b className="text-[12px] italic">{i + 1} LVL</b>
             <span className="text-[11px] leading-tight">{item.levels[i]}</span>
-            <span className="mt-auto pt-1 text-[11px] font-bold tabular-nums">{i < level ? "✓" : money(item.cost[i])}</span>
+            <span className="mt-auto pt-1 text-[11px] font-bold tabular-nums">{i < level ? "Куплено" : money(item.cost[i])}</span>
           </button>
         ))}
       </div>
       {level >= 3 ? (
         <Note tone="text-emerald-300">Максимум</Note>
       ) : locked ? (
-        <Note>🔒 с {need} уровня</Note>
+        <Note>с {need} уровня</Note>
       ) : (
         <Buy game={game} cost={item.cost[level]} onClick={() => { setPicked(null); onBuy(); }} label={`Купить ${level + 1} lvl`} />
       )}
@@ -89,14 +89,14 @@ export default function Shop({ game }: { game: Game }) {
   const income = game.passiveIncome + s.drivers.reduce((a, d) => a + driverIncome(d), 0);
   const r = game.rank;
   return (
-    <div className="absolute inset-0 z-30 flex flex-col bg-[linear-gradient(115deg,#0b0d12_55%,#1b1020)] text-white">
+    <div className="absolute inset-0 z-30 flex flex-col bg-[linear-gradient(115deg,#0d0d0d_55%,#131313)] text-white">
       <header className="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 pt-3 sm:px-8">
         <div className="text-2xl font-black uppercase italic">Империя</div>
         <div className="text-[13px]"><b className="italic">{r.title}</b> · тариф +{Math.round((r.bonus - 1) * 100)}%</div>
         <div className="ml-auto flex items-center gap-4">
           <b className="text-lg italic tabular-nums">{money(s.money)}</b>
           <b className="text-[13px] tabular-nums text-emerald-300">+{money(income)}/ч</b>
-          <Btn className="!px-3 !py-2" onClick={() => game.setShop(false)}>✕ Закрыть</Btn>
+          <Btn className="!px-3 !py-2" onClick={() => game.setShop(false)}>Закрыть</Btn>
         </div>
       </header>
       <nav className="mt-2 flex gap-1 overflow-x-auto border-b border-white/10 px-4 sm:px-8">
@@ -108,7 +108,7 @@ export default function Shop({ game }: { game: Game }) {
       <div className="flex flex-wrap items-center gap-1 px-4 py-2 sm:px-8">
         {(page === "biz" || page === "tune" || page === "district") && FILTERS.map(([id, name]) => <Btn key={id} tone={filter === id ? "accent" : "ghost"} onClick={() => setFilter(id)}>{name}</Btn>)}
         <div className="ml-auto flex items-center gap-2 text-[12px]">
-          {s.promo > 0 ? <b className="text-emerald-300">📣 Акция: ещё {Math.ceil(s.promo / 60)} ч</b> : <Btn disabled={s.money < promo} onClick={() => game.startPromo()}>📣 Акция за {money(promo)}</Btn>}
+          {s.promo > 0 ? <b className="text-emerald-300">Акция: ещё {Math.ceil(s.promo / 60)} ч</b> : <Btn disabled={s.money < promo} onClick={() => game.startPromo()}>Акция за {money(promo)}</Btn>}
         </div>
       </div>
       <div className="grid min-h-0 flex-1 auto-rows-max grid-cols-1 gap-3 overflow-y-auto px-4 pb-6 sm:grid-cols-2 sm:px-8 lg:grid-cols-3 2xl:grid-cols-4">
@@ -124,7 +124,7 @@ export default function Shop({ game }: { game: Game }) {
           const def = CONTRACTS.find((q) => q.id === active.id)!;
           const done = Math.max(0, Math.min(def.goal, Math.floor(def.stat(s) - active.from)));
           return (
-            <Card key={def.id} kind={def.model} level={2} title={def.name} desc={def.desc} tag={`${def.icon} контракт`}>
+            <Card key={def.id} kind={def.model} level={2} title={def.name} desc={def.desc} tag={`контракт`}>
               <div className="h-2 overflow-hidden rounded-full bg-white/10"><div className="h-full bg-accent-500" style={{ width: `${(done / def.goal) * 100}%` }} /></div>
               <div className="flex justify-between text-[13px] font-bold"><span>{done} / {def.goal}</span><span className="text-emerald-300">+{money(contractReward(s, def))}</span></div>
               {done >= def.goal ? (
@@ -142,7 +142,7 @@ export default function Shop({ game }: { game: Game }) {
                 {Object.entries(syn.need).map(([id, lvl]) => {
                   const b = BUSINESS.find((q) => q.id === id)!;
                   const ok = s.business[b.id] >= lvl;
-                  return <li key={id} className={ok ? "text-emerald-300" : "text-slate-400"}>{ok ? "✓" : "○"} {b.icon} {b.name} — {lvl} lvl</li>;
+                  return <li key={id} className={ok ? "text-emerald-300" : "text-slate-400"}>{ok ? "Есть: " : "Нужно: "}{b.name} — {lvl} lvl</li>;
                 })}
               </ul>
               {!on && <Btn className="mt-auto py-2" onClick={() => setPage("biz")}>К бизнесам</Btn>}
@@ -152,7 +152,7 @@ export default function Shop({ game }: { game: Game }) {
         {page === "fleet" && (
           <>
             {s.drivers.map((d, i) => (
-              <Card key={d.name} kind="driver" title={d.name} desc={`${"★".repeat(d.skill)} · ${driverIncome(d)} ₽/ч · принёс ${money(d.earned)}`} tag={`${d.skill} LVL`}>
+              <Card key={d.name} kind="driver" title={d.name} desc={`$навык {d.skill}/5 · ${driverIncome(d)} ₽/ч · принёс ${money(d.earned)}`} tag={`${d.skill} LVL`}>
                 {d.skill < 5 ? <Buy game={game} cost={d.skill * 2000} onClick={() => game.trainDriver(i)} label="Обучить" /> : <Note tone="text-emerald-300">Мастер</Note>}
               </Card>
             ))}

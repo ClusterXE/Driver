@@ -1,26 +1,14 @@
-// Приборка слева внизу: компактный навигатор, скорость, ограничения и состояние машины.
+// Приборы в духе Forza Motorsport: навигатор слева внизу, тахометр и состояние машины справа внизу.
 import { useState } from "react";
 import type { Game } from "../game/engine";
 import { NODES, lightState } from "../game/map";
 import MapView from "./MapView";
-import { Icon } from "./ui";
 
 const MANEUVER = { left: "Налево", right: "Направо", straight: "Прямо", uturn: "Разворот", arrive: "Прибытие" };
 
-function Bar({ icon, value, color }: { icon: string; value: number; color?: string }) {
-  return (
-    <div className="flex items-center gap-1 text-slate-400">
-      {icon === "N" ? <span className="w-[11px] text-center text-[9px] font-black text-sky-300">N</span> : <Icon name={icon} size={11} />}
-      <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/10">
-        <div className={`h-full ${color ?? (value < 25 ? "animate-pulse bg-rose-400" : value < 55 ? "bg-orange-400" : "bg-emerald-400")}`} style={{ width: `${Math.min(100, value)}%` }} />
-      </div>
-    </div>
-  );
-}
-
 /** что сейчас ограничивает движение */
 function restrictions(game: Game) {
-  const out: { text: string; tone: string }[] = [];
+  const out: string[] = [];
   const pl = game.player;
   const hx = Math.sin(pl.h);
   const hz = Math.cos(pl.h);
@@ -33,16 +21,74 @@ function restrictions(game: Game) {
     const lat = Math.abs((n.x - pl.x) * hz - (n.z - pl.z) * hx);
     if (ahead > 4 && ahead < 45 && lat < 6 && (!light || ahead < light.d)) light = { d: ahead, s: lightState(game.clockTime, n.id, alongX).s };
   }
-  if (light) out.push({ text: `${light.s === "g" ? "🟢" : light.s === "y" ? "🟡" : "🔴"} ${Math.round(light.d)} м`, tone: light.s === "r" ? "bg-rose-500/25 text-rose-200" : "bg-white/10" });
-  if (game.traffic.crossingAhead(pl.x, pl.z, pl.h) < 40) out.push({ text: "🚂 переезд закрыт", tone: "bg-rose-500/25 text-rose-200" });
+  if (light) out.push(`${light.s === "g" ? "Зелёный" : light.s === "y" ? "Жёлтый" : "Красный"} ${Math.round(light.d)} м`);
+  if (game.traffic.crossingAhead(pl.x, pl.z, pl.h) < 40) out.push("Переезд закрыт");
   const jam = game.incidents.affecting(pl.x, pl.z, pl.h);
-  if (jam) out.push({ text: `${jam.icon} ${jam.title.split(" ")[0]}`, tone: "bg-orange-500/25 text-orange-200" });
-  if (game.offroad) out.push({ text: "вне дороги", tone: "bg-orange-500/25 text-orange-200" });
-  if (game.weather === "rain" || game.weather === "storm") out.push({ text: "мокро", tone: "bg-sky-500/20 text-sky-200" });
-  if (game.weather === "snow") out.push({ text: "гололёд", tone: "bg-sky-500/20 text-sky-200" });
-  if (game.weather === "fog") out.push({ text: "туман", tone: "bg-slate-500/30" });
-  if (game.special?.phase) out.push({ text: "👻 фазовый режим", tone: "bg-violet-500/30 text-violet-200" });
+  if (jam) out.push(jam.title.split(" ")[0]);
+  if (game.offroad) out.push("Вне дороги");
+  if (game.weather === "rain" || game.weather === "storm") out.push("Мокро");
+  if (game.weather === "snow") out.push("Гололёд");
+  if (game.weather === "fog") out.push("Туман");
+  if (game.special?.phase) out.push("Фазовый режим");
+  if (game.heat > 5 || game.wanted) out.push(game.wanted ? "Розыск" : `Внимание полиции ${Math.round(game.heat)}%`);
   return out.slice(0, 3);
+}
+
+function Meter({ label, value, blink }: { label: string; value: number; blink?: boolean }) {
+  return (
+    <div className="flex items-center gap-1.5">
+      <span className="w-11 text-[9px] font-bold uppercase tracking-wider text-neutral-400">{label}</span>
+      <div className="flex flex-1 gap-[2px]">
+        {Array.from({ length: 12 }, (_, i) => (
+          <span key={i} className={`h-[6px] flex-1 -skew-x-12 ${i < Math.ceil((Math.min(100, value) / 100) * 12) ? "bg-white" : "bg-white/15"} ${blink ? "animate-pulse" : ""}`} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const A0 = 140;
+const A1 = 400;
+const arc = (from: number, to: number, r: number) => {
+  const p = (a: number) => `${100 + r * Math.cos((a * Math.PI) / 180)} ${100 + r * Math.sin((a * Math.PI) / 180)}`;
+  return `M ${p(from)} A ${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${p(to)}`;
+};
+
+function Speedo({ game }: { game: Game }) {
+  const kmh = game.kmh;
+  const reverse = game.player.speed < -0.5;
+  const gear = reverse ? "R" : kmh < 1 ? "N" : String(Math.min(6, Math.floor(kmh / 26) + 1));
+  const rpm = kmh < 1 ? 0.1 : reverse ? Math.min(1, kmh / 24) : Math.min(1, 0.22 + ((kmh % 26) / 26) * 0.7 + (game.boosting ? 0.1 : 0));
+  const limit = game.speedLimit;
+  const over = !game.special && kmh > limit + 9;
+  return (
+    <div className="relative h-[150px] w-[200px]">
+      <svg viewBox="0 0 200 170" className="absolute inset-0 h-full w-full">
+        <path d={arc(A0, A1, 82)} fill="none" stroke="rgba(0,0,0,.55)" strokeWidth="20" />
+        <path d={arc(A0, A1, 88)} fill="none" stroke="rgba(255,255,255,.22)" strokeWidth="2" />
+        <path d={arc(A0, A0 + (A1 - A0) * rpm, 82)} fill="none" stroke="#fff" strokeWidth="9" />
+        <path d={arc(A1 - 36, A1, 88)} fill="none" stroke="#fff" strokeWidth="5" />
+        {Array.from({ length: 10 }, (_, i) => {
+          const a = ((A0 + ((A1 - A0) * i) / 9) * Math.PI) / 180;
+          return (
+            <g key={i}>
+              <line x1={100 + 72 * Math.cos(a)} y1={100 + 72 * Math.sin(a)} x2={100 + 77 * Math.cos(a)} y2={100 + 77 * Math.sin(a)} stroke="#fff" strokeWidth="2" />
+              <text x={100 + 62 * Math.cos(a)} y={103.5 + 62 * Math.sin(a)} textAnchor="middle" fontSize="9" fontWeight="700" fill="#b5b5b5">{i}</text>
+            </g>
+          );
+        })}
+      </svg>
+      <div className="absolute inset-x-0 top-[50px] text-center text-white [text-shadow:0_1px_6px_#000]">
+        <div className="text-[44px] font-bold leading-none tabular-nums">{kmh}</div>
+        <div className="text-[10px] font-bold tracking-[.25em] text-neutral-300">КМ/Ч</div>
+      </div>
+      <div className="absolute bottom-1 left-1/2 flex h-8 w-8 -translate-x-1/2 items-center justify-center bg-white text-xl font-bold text-black">{gear}</div>
+      <div title="Ограничение скорости" className={`absolute bottom-1 right-0 border-2 px-1.5 text-center ${over ? "animate-pulse border-white bg-white text-black" : "border-white/70 bg-black/70 text-white"}`}>
+        <div className="text-[8px] font-bold tracking-widest">ЛИМИТ</div>
+        <div className="text-base font-bold leading-none">{limit}</div>
+      </div>
+    </div>
+  );
 }
 
 export default function Dashboard({ game, touch }: { game: Game; touch: boolean }) {
@@ -52,67 +98,57 @@ export default function Dashboard({ game, touch }: { game: Game; touch: boolean 
   const m = game.maneuver;
   const dist = game.route?.length ?? 0;
   const eta = Math.max(1, Math.round(dist / 10));
-  const limit = game.speedLimit;
-  const over = !game.special && game.kmh > limit + 9;
   const jams = Math.min(10, game.incidents.list.length + (game.incidents.intensity > 1.2 ? 3 : 0));
+  const tags = restrictions(game);
   return (
-    <div
-      className={`absolute z-10 w-[286px] max-w-[calc(100vw-16px)] overflow-hidden rounded-2xl bg-[#10131a]/94 text-white shadow-2xl ring-1 ring-white/10 ${
-        touch ? "left-1 top-[190px] origin-top-left scale-75" : "bottom-3 left-3 [@media(max-height:560px)]:bottom-1 [@media(max-height:560px)]:left-1 [@media(max-height:560px)]:origin-bottom-left [@media(max-height:560px)]:scale-[.72]"
-      }`}
-    >
-      <div className="relative h-[124px]">
-        <MapView game={game} overview={overview} />
-        {t && m && (
-          <div className="absolute left-1 top-1 flex max-w-[82%] items-stretch overflow-hidden rounded-lg bg-[#10131a]/95 ring-1 ring-white/10">
-            <div className="flex w-7 items-center justify-center bg-blue-500"><Icon name={m.kind} size={17} /></div>
-            <div className="min-w-0 px-1.5 py-0.5">
-              <div className="text-[12px] font-bold leading-tight tabular-nums">{Math.max(0, Math.round(m.dist / 5) * 5)} м</div>
-              <div className="truncate text-[9px] text-slate-400">{MANEUVER[m.kind]} · {m.street}</div>
+    <>
+      {/* навигатор */}
+      <div className={`fz-panel absolute z-10 w-[252px] ${touch ? "left-1 top-[150px] origin-top-left scale-75" : "bottom-3 left-3 max-[900px]:bottom-14 max-[900px]:left-1 max-[900px]:origin-bottom-left max-[900px]:scale-[.68] [@media(max-height:560px)]:origin-bottom-left [@media(max-height:560px)]:scale-[.72]"}`}>
+        <div className="relative h-[142px]">
+          <MapView game={game} overview={overview} />
+          {t && m && (
+            <div className="absolute left-1 top-1 flex max-w-[92%] items-stretch bg-black/90">
+              <div className="flex w-14 flex-col items-center justify-center bg-white px-1 text-black">
+                <b className="text-[15px] leading-none tabular-nums">{Math.max(0, Math.round(m.dist / 5) * 5)}</b>
+                <span className="text-[8px] font-bold">МЕТРОВ</span>
+              </div>
+              <div className="min-w-0 px-2 py-0.5">
+                <div className="fz-title text-[13px]">{MANEUVER[m.kind]}</div>
+                <div className="truncate text-[10px] text-neutral-400">{m.street}</div>
+              </div>
             </div>
-          </div>
-        )}
-        <div className="absolute right-1 top-1 flex flex-col gap-1">
-          {[
-            { icon: overview ? "nav" : "layers", on: overview, act: () => setOverview(!overview), title: "Вид карты" },
-            { icon: "fuel", on: game.navStation, act: () => game.toggleStationNav(), title: "Маршрут на АЗС" },
-            { icon: "biz", on: game.navGarage, act: () => game.toggleGarageNav(), title: "Маршрут в гараж" },
-          ].map((b) => (
-            <button key={b.title} title={b.title} onClick={(e) => { b.act(); e.currentTarget.blur(); }}
-              className={`flex h-5 w-5 items-center justify-center rounded-md ring-1 ring-white/10 ${b.on ? "bg-accent-400 text-white" : "bg-[#10131a]/90 text-slate-200"}`}>
-              <Icon name={b.icon} size={12} />
-            </button>
-          ))}
-        </div>
-        <div className="absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-[#10131a]/90 px-2 text-[9px]">
-          {t ? (
-            <>
-              <b className="text-[11px] tabular-nums text-emerald-300">{eta < 60 ? `${eta} с` : `${Math.floor(eta / 60)}:${String(eta % 60).padStart(2, "0")}`}</b>
-              <span className="tabular-nums text-slate-400">{Math.round(dist)} м</span>
-              <span className="min-w-0 flex-1 truncate text-right text-slate-300">{t.name}</span>
-            </>
-          ) : (
-            <span className="text-slate-300">Пробки {jams}/10</span>
           )}
         </div>
+        <div className="flex items-center gap-2 px-2 py-1 text-[11px]">
+          {t ? (
+            <>
+              <b className="tabular-nums">{eta < 60 ? `${eta} с` : `${Math.floor(eta / 60)}:${String(eta % 60).padStart(2, "0")}`}</b>
+              <span className="tabular-nums text-neutral-400">{Math.round(dist)} м</span>
+              <span className="min-w-0 flex-1 truncate text-right text-neutral-300">{t.name}</span>
+            </>
+          ) : (
+            <span className="text-neutral-300">Пробки {jams}/10</span>
+          )}
+        </div>
+        <button onClick={(e) => { setOverview(!overview); e.currentTarget.blur(); }} className="block w-full border-t border-white/10 py-0.5 text-[10px] font-bold uppercase tracking-widest text-neutral-400 hover:bg-white hover:text-black">
+          {overview ? "Карта по курсу" : "Вся карта"}
+        </button>
       </div>
 
-      <div className="space-y-1 p-2">
-        <div className="flex items-center gap-2">
-          <span className={`w-12 text-right text-3xl font-bold leading-none tabular-nums ${over ? "text-rose-400" : ""}`}>{game.kmh}</span>
-          <span className="text-[8px] leading-tight text-slate-500">км/ч</span>
-          <span title="Ограничение скорости" className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-[3px] border-rose-500 bg-white text-[10px] font-bold text-[#14161b] ${over ? "animate-pulse" : ""}`}>{limit}</span>
-          <div className="min-w-0 flex-1 space-y-1">
-            <Bar icon="fuel" value={save.fuel} />
-            <Bar icon="wrench" value={save.health} />
-            <Bar icon="N" value={(game.nitro / game.nitroCap) * 100} color={game.boosting ? "bg-orange-400" : "bg-sky-400"} />
+      {/* тахометр и состояние */}
+      <div className={`pointer-events-none absolute z-10 flex w-[200px] flex-col items-center ${touch ? "right-1 top-[300px] origin-top-right scale-[.6]" : "bottom-3 right-3 max-[900px]:bottom-14 max-[900px]:right-1 max-[900px]:origin-bottom-right max-[900px]:scale-[.68] [@media(max-height:560px)]:origin-bottom-right [@media(max-height:560px)]:scale-[.68]"}`}>
+        {tags.length > 0 && (
+          <div className="mb-1 flex flex-wrap justify-center gap-1">
+            {tags.map((r) => <span key={r} className="whitespace-nowrap border border-white/20 bg-black/75 px-1.5 text-[10px] font-bold uppercase text-white">{r}</span>)}
           </div>
-        </div>
-        <div className="flex h-4 gap-1 overflow-hidden text-[9px] font-semibold">
-          {restrictions(game).map((r) => <span key={r.text} className={`whitespace-nowrap rounded px-1.5 leading-4 ${r.tone}`}>{r.text}</span>)}
-          {(game.heat > 5 || game.wanted) && <span className="whitespace-nowrap rounded bg-rose-500/30 px-1.5 leading-4 text-rose-200">🚓 {game.wanted ? "розыск" : `${Math.round(game.heat)}%`}</span>}
+        )}
+        <Speedo game={game} />
+        <div className="fz-panel w-full space-y-0.5 px-2 py-1">
+          <Meter label="Топливо" value={save.fuel} blink={save.fuel < 20} />
+          <Meter label="Кузов" value={save.health} blink={save.health < 25} />
+          <Meter label="Нитро" value={(game.nitro / game.nitroCap) * 100} />
         </div>
       </div>
-    </div>
+    </>
   );
 }

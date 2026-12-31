@@ -29,7 +29,7 @@ export default function Cinema({ game }: { game: Game }) {
               <span className="block text-[11px] font-black uppercase tracking-widest text-accent-400">{line[0]}</span>
               <span className="block text-[15px] leading-snug">{line[1]}</span>
             </span>
-            <span className="shrink-0 rounded-md bg-white px-4 py-2 text-xs font-black uppercase text-black">Дальше ▸</span>
+            <span className="shrink-0 rounded-md bg-white px-4 py-2 text-xs font-black uppercase text-black">Дальше</span>
           </button>
         )}
       </div>

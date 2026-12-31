@@ -51,7 +51,7 @@ export default function Settings({ game }: { game: Game }) {
         <Row name="Графика"><Seg value={s.quality} options={[["high", "Высокая"], ["low", "Быстрая"]]} onPick={(v) => game.applySettings({ quality: v })} /></Row>
         <Row name="Звук"><Seg value={s.muted} options={[[false, "Вкл"], [true, "Выкл"]]} onPick={(v) => game.applySettings({ muted: v })} /></Row>
         <Row name="Музыка">
-          <input type="range" min={0} max={1} step={0.05} value={s.volume} onChange={(e) => game.applySettings({ volume: Number(e.target.value) })} className="w-full accent-[#e11d48]" />
+          <input type="range" min={0} max={1} step={0.05} value={s.volume} onChange={(e) => game.applySettings({ volume: Number(e.target.value) })} className="w-full accent-[#4a4a4a]" />
         </Row>
         <Row name="Озвучка"><Seg value={game.voice.mode} options={[["system", "Системная"], ["off", "Выкл"]]} onPick={(v) => { game.voice.setMode(v); game.voice.load(); game.emit(); }} /></Row>
         <Row name="Ответы"><Seg value={game.chat.auto} options={[[false, "Сам"], [true, "Авто"]]} onPick={(v) => { game.chat.setAuto(v); game.emit(); }} /></Row>

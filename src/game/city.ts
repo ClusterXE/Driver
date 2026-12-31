@@ -1,11 +1,12 @@
 // Построение города: рельеф, дороги, вода и мосты, железная дорога, кварталы, парки, светофоры.
+import { decorateRoof } from "./roofdecor";
 import * as THREE from "three";
 import { GROUND, NO_TEX, isKay, model } from "./assets";
 import { Builder, rgb, type RGB } from "./builder";
 import { World, type Obstacle } from "./collision";
 import {
   BOUNDS, CANAL, CANAL_BRIDGE_ROWS, COUNTRY, CROSSING_ROWS, EDGES, FOREST_A, NODES, POND, RAIL_X, RIVER, RIVER_BRIDGES,
-  ROAD_HALF, WALK, X, YARDS, Z, cellRect, groundHeight, height, isWater, pointOn, rng, zoneOf, type V2, type Zone,
+  ROAD_HALF, onCarriageway, WALK, X, YARDS, Z, cellRect, groundHeight, height, isWater, pointOn, rng, zoneOf, type V2, type Zone,
 } from "./map";
 import { createDensifier } from "./density";
 import { buildLandmarks, FERRIS } from "./landmarks";
@@ -559,7 +560,8 @@ export function buildCity(): City {
           } else if (zone === "oldtown") {
             if (rand() < 0.4) prop(pick(["trashCan", "bushRound", "stationBench", "hydrant"]), front.x, front.z, side.rot, 0.35);
           } else if (zone === "industrial" && rand() < 0.5) prop(pick(["dumpster", "box_A", "box_B"]), front.x, front.z, rand() * 6, 0.9);
-          if (zone === "downtown" && isKay(name) && rand() < 0.3) b.place("hvac", c.x, gh(c.x, c.z) + model(name).box.max.y * 5 * sy * scale, c.z, side.rot);
+          if (isKay(name) && rand() < (zone === "downtown" ? 0.85 : 0.45))
+            decorateRoof(b, c.x, gh(c.x, c.z) + model(name).box.max.y * 5 * sy * scale + 0.08, c.z, f.x1 - f.x0, f.z1 - f.z0, rand);
           s += w + (zone === "suburb" ? 2.5 : 0.8);
         } else s += 3;
       }
@@ -735,7 +737,7 @@ export function buildCity(): City {
       const q = pointOn(e, s + 8);
       const qx = q.x - q.dz * side * 6.8;
       const qz = q.z + q.dx * side * 6.8;
-      if (rand() < 0.45 && !gate(qx, qz) && !venues.some((v) => Math.abs(qx - v.x) < LOT_W / 2 && qz > v.z && qz < v.street) && !isWater(qx, qz) && !riverDeck(qx, qz) && !canalDeck(qx, qz) && Math.abs(qx - RAIL_X) > 9) {
+      if (rand() < 0.45 && !onCarriageway(qx, qz, 0.8) && !gate(qx, qz) && !venues.some((v) => Math.abs(qx - v.x) < LOT_W / 2 && qz > v.z && qz < v.street) && !isWater(qx, qz) && !riverDeck(qx, qz) && !canalDeck(qx, qz) && Math.abs(qx - RAIL_X) > 9) {
         const item = pick(["hydrant", "trashCan", "mailbox", "bushRound", "stationBench", "birch"]);
         b.place(item, qx, height(qx, qz) + 0.14, qz, rot, item === "birch" ? 0.65 : 1);
         world.circle(qx, qz, 0.35);

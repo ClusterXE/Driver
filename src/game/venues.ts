@@ -343,6 +343,7 @@ interface Built {
 }
 
 export interface Cine {
+  path?: Curve;
   id: VenueId;
   phase: "in" | "scene" | "out";
   t: number;
@@ -355,13 +356,45 @@ export interface Cine {
   onDone?: () => void;
 }
 
-const IN = 2.6;
+const IN = 2.8;
 const OUT = 2;
+
+type Pt = { x: number; z: number };
+type Curve = [Pt, Pt, Pt, Pt];
+function bezier([a, b, c, d]: Curve, t: number) {
+  const u = 1 - t;
+  const f = (k: "x" | "z") => u * u * u * a[k] + 3 * u * u * t * b[k] + 3 * u * t * t * c[k] + t * t * t * d[k];
+  const df = (k: "x" | "z") => 3 * u * u * (b[k] - a[k]) + 6 * u * t * (c[k] - b[k]) + 3 * t * t * (d[k] - c[k]);
+  return { x: f("x"), z: f("z"), dx: df("x"), dz: df("z") };
+}
+/** путь от машины через ворота к стоянке: начинается по её курсу, заканчивается прямо */
+function entryPath(from: { x: number; z: number; h: number }, l: Lot): Curve {
+  const park = { x: l.x, z: l.z + 0.6 };
+  const approach = { x: l.x, z: Math.max(l.z + 9, Math.min(from.z, l.street - 1)) };
+  const dir = { x: Math.sin(from.h), z: Math.cos(from.h) };
+  const ahead = dir.x * (park.x - from.x) + dir.z * (park.z - from.z) > 0;
+  const reach = Math.min(6, Math.hypot(approach.x - from.x, approach.z - from.z) * 0.6);
+  const lead = ahead ? { x: from.x + dir.x * reach, z: from.z + dir.z * reach } : { x: from.x + (approach.x - from.x) * 0.5, z: from.z + (approach.z - from.z) * 0.5 };
+  return [{ x: from.x, z: from.z }, lead, approach, park];
+}
 
 export class Venues {
   cine: Cine | null = null;
   private list = new Map<VenueId, Built>();
   private t = 0;
+
+  /** высота пола внутри здания и на въездной плите; null — машина на улице */
+  floorAt(x: number, z: number): number | null {
+    for (const b of this.list.values()) {
+      const l = b.lot;
+      if (Math.abs(x - l.x) > LOT_W / 2 || z < l.z - LOT_D / 2) continue;
+      const front = l.z + 7.5;
+      if (z > front + 1.6) continue;
+      const k = Math.min(1, Math.max(0, (front + 1.6 - z) / 1.6));
+      return (b.group.position.y + 0.07) * k;
+    }
+    return null;
+  }
 
   constructor(scene: THREE.Scene, lots: Lot[], ground: (x: number, z: number) => number) {
     for (const lot of lots) {
@@ -477,26 +510,20 @@ export class Venues {
     if (c) {
       const b = this.list.get(c.id)!;
       const { x, street, z } = b.lot;
-      const road = { x, z: street - 2.6 };
-      const gate = { x, z: z + 6.5 };
-      const park = { x, z: z + 0.6 };
-      const lerp = (p: { x: number; z: number }, q: { x: number; z: number }, u: number) => {
-        const s = u * u * (3 - 2 * u);
-        car.x = p.x + (q.x - p.x) * s;
-        car.z = p.z + (q.z - p.z) * s;
-      };
-      const turn = (to: number, k: number) => (car.h += Math.atan2(Math.sin(to - car.h), Math.cos(to - car.h)) * Math.min(1, k));
       car.vx = car.vz = car.speed = 0;
       c.t += dt;
       if (c.phase === "in") {
+        if (!c.path) c.path = entryPath(c.from, b.lot);
         const u = Math.min(1, c.t / IN);
-        if (u < 0.45) {
-          lerp(c.from, gate, u / 0.45);
-          turn(Math.PI, dt * 6);
-        } else {
-          lerp(gate, park, (u - 0.45) / 0.55);
-          turn(Math.PI, dt * 8);
-        }
+        // стартуем уже с ходом и плавно тормозим на месте, без остановки в воротах
+        const s = u + u * u - u * u * u;
+        const p = bezier(c.path, s);
+        car.x = p.x;
+        car.z = p.z;
+        const k = Math.min(1, u / 0.3);
+        const want = Math.atan2(p.dx, p.dz);
+        const diff = Math.atan2(Math.sin(want - c.from.h), Math.cos(want - c.from.h));
+        car.h = u >= 1 ? Math.PI : c.from.h + diff * k * k * (3 - 2 * k);
         if (u >= 1) {
           c.phase = "scene";
           c.t = 0;
@@ -507,15 +534,14 @@ export class Venues {
       } else if (c.phase === "scene") {
         if (!c.hold && c.t > Math.max(3.4, c.lines[c.i]?.[1].length * 0.075)) this.next(speak);
       } else {
+        // выезжаем задним ходом одной дугой и встаём вдоль улицы
+        const out: Curve = [{ x, z: z + 0.6 }, { x, z: z + 7 }, { x, z: street - 2.6 }, { x: x - 6, z: street - 2.6 }];
         const u = Math.min(1, c.t / OUT);
-        // выезжаем задним ходом и разворачиваемся вдоль улицы
-        if (u < 0.6) lerp(park, gate, u / 0.6);
-        else {
-          lerp(gate, road, (u - 0.6) / 0.4);
-          turn(Math.PI / 2, dt * 9);
-        }
+        const p = bezier(out, u * u * (3 - 2 * u));
+        car.x = p.x;
+        car.z = p.z;
+        car.h = u >= 1 ? Math.PI / 2 : Math.atan2(-p.dx, -p.dz);
         if (u >= 1) {
-          car.h = Math.PI / 2;
           this.cine = null;
           c.onDone?.();
         }

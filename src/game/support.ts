@@ -1,4 +1,4 @@
-// Служба поддержки: разбор жалобы после поездки на 3★ и ниже.
+// Служба поддержки: разбор жалобы после поездки на 3и ниже.
 
 export interface DialogOption {
   label: string;
@@ -44,11 +44,11 @@ export function openSupport(c: Complaint, show: (d: Dialog | null) => void, appl
   const fault = TEXT.find(([k]) => k in c.faults);
   const complaint = fault?.[1] ?? "Просто неприятная поездка. Ожидал большего.";
   const lines: Dialog["lines"] = [
-    { from: "them", text: `Здравствуйте! Это Оля из поддержки Driver. ${c.name} оставил жалобу и оценку ${c.stars}★:` },
+    { from: "them", text: `Здравствуйте! Это Оля из поддержки Driver. ${c.name} оставил жалобу и оценку ${c.stars} из 5:` },
     { from: "sys", text: `«${complaint}»` },
     { from: "them", text: "Что скажете?" },
   ];
-  const step = (options: DialogOption[]) => show({ icon: "🎧", title: "Поддержка Driver", lines: [...lines], options });
+  const step = (options: DialogOption[]) => show({ icon: "", title: "Поддержка Driver", lines: [...lines], options });
   const say = (me: string, them: string) => lines.push({ from: "me", text: me }, { from: "them", text: them });
   const end = (v: Verdict, summary: string) => {
     apply(v);
@@ -64,7 +64,7 @@ export function openSupport(c: Complaint, show: (d: Dialog | null) => void, appl
         pick: () => {
           if (fair || Math.random() < 0.45) {
             say("Посмотрите трек: были пробки и погода.", "Вижу, действительно было непросто. Оценку поднимаем :)");
-            end({ stars: 1, money: 0 }, "Жалоба частично отклонена: +1★");
+            end({ stars: 1, money: 0 }, "Жалоба частично отклонена: +1 к оценке");
           } else {
             say("Посмотрите трек: были пробки и погода.", "Посмотрела. Трек говорит не в вашу пользу...");
             end({ stars: 0, money: 0 }, "Оценка осталась без изменений");
@@ -75,7 +75,7 @@ export function openSupport(c: Complaint, show: (d: Dialog | null) => void, appl
         label: "Вы правы, это моя ошибка. Буду аккуратнее",
         pick: () => {
           say("Вы правы, это моя ошибка.", "Спасибо за честность. На первый раз смягчим оценку.");
-          end({ stars: 1, money: 0 }, "Предупреждение без штрафа: +1★");
+          end({ stars: 1, money: 0 }, "Предупреждение без штрафа: +1 к оценке");
         },
       },
     ]);
@@ -93,7 +93,7 @@ export function openSupport(c: Complaint, show: (d: Dialog | null) => void, appl
           label: `Вернуть клиенту ${comp} ₽ в качестве извинения`,
           pick: () => {
             say("Давайте вернём часть денег.", "Отличный жест! Клиент уже согласился переписать отзыв.");
-            end({ stars: 2, money: -comp }, `Компенсация ${comp} ₽: +2★`);
+            end({ stars: 2, money: -comp }, `Компенсация ${comp} ₽: +2 к оценке`);
           },
         }]
       : []),
@@ -107,7 +107,7 @@ export function openSupport(c: Complaint, show: (d: Dialog | null) => void, appl
             pick: () => {
               const win = !fault || Math.random() < 0.2;
               say("Уверен, проверяйте.", win ? "Проверила: нарушений нет. Извините за беспокойство!" : "Проверила. На записи всё видно...");
-              if (win) end({ stars: 2, money: 0 }, "Жалоба отклонена: +2★");
+              if (win) end({ stars: 2, money: 0 }, "Жалоба отклонена: +2 к оценке");
               else end({ stars: 0, money: -Math.min(300, Math.max(0, c.money)) }, "Штраф за ложную информацию: −300 ₽");
             },
           },

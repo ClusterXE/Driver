@@ -401,33 +401,14 @@ export function buildCountryside(city: City) {
     const bz = i % 2 ? -24 : 165;
     anim.push((t) => g.position.set(bx + Math.sin(t * 0.07 + i) * 18, 13 + Math.sin(t * 0.4 + i * 2) * 2, bz + Math.cos(t * 0.05 + i) * 8));
   }
-  // дальний план за пределами дорог: горы со снегом, холмы, ельники и дальние деревни
-  for (let i = 0; i < 34; i++) {
+  // дальний план: горы со снегом за краем карты
+  for (let i = 0; i < 36; i++) {
     const x = 215 + i * 14 + rand() * 8;
-    const z = -72 - rand() * 44;
-    const h = 9 + rand() * 17;
-    const r = 9 + rand() * 9;
+    const z = -272 - rand() * 30;
+    const h = 11 + rand() * 18;
+    const r = 10 + rand() * 9;
     b.cone(x, -1, z, r, h, 6, rgb(pick([0x6b7a8f, 0x7b8794, 0x5f7d6a])));
-    if (h > 17) b.cone(x, h * 0.64 - 1, z, r * 0.37, h * 0.37, 6, rgb(0xf8fafc));
-  }
-  for (let i = 0; i < 520; i++) {
-    const south = i % 3 !== 0;
-    const x = 204 + rand() * 450;
-    const z = south ? 154 + rand() * 40 : -16 - rand() * 28;
-    if (isRoad(x, z) || isWater(x, z) || (z > RIVER.z0 - 2 && z < RIVER.z1 + 2)) continue;
-    pine(x, z, 0.9 + rand());
-  }
-  for (let i = 0; i < 9; i++) {
-    const cx = 230 + i * 48 + rand() * 12;
-    const cz = 176 + rand() * 20;
-    b.cone(cx + 14, -1, cz + 6, 13 + rand() * 6, 4 + rand() * 5, 9, rgb(0x6aa84f));
-    for (let k = 0; k < 3; k++) {
-      const x = cx + k * 5;
-      const z = cz - 6 + (k % 2) * 4;
-      b.box(x, 0, z, 3.4, 2.4, 3, rgb(pick([0xfef3c7, 0xfecaca, 0xbfdbfe, 0xd9f99d])));
-      b.cone(x, 2.4, z, 2.9, 1.8, 4, rgb(pick([0x9f3a2c, 0x334155, 0x166534])));
-      b.box(x + 0.6, 0.8, z + 1.52, 0.8, 0.8, 0.05, rgb(0xfef08a), LIT);
-    }
+    if (h > 19) b.cone(x, h * 0.64 - 1, z, r * 0.37, h * 0.37, 6, rgb(0xf8fafc));
   }
   // разноцветные поля-заплатки
   for (let i = 0; i < 70; i++) {

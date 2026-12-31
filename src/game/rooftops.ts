@@ -6,6 +6,7 @@ import { rgb, type Builder, type RGB } from "./builder";
 import type { World } from "./collision";
 import { signBoard } from "./decor";
 import { makeItem, waveItem } from "./items";
+import { liveRoofs } from "./roofdecor";
 import { height, type V2 } from "./map";
 import { project, type Spot } from "./nav";
 
@@ -155,7 +156,7 @@ export function buildRoofBlocks(
           const pz = z + (alongX ? (s * wid) / 2 : 0);
           b.box(px, y + 0.2, pz, 0.2, 1, 0.2, rgb(0x6d4a28), GROUND.wood);
           b.box(px, y + 1.1, pz, alongX ? 2.7 : 0.14, 0.12, alongX ? 0.14 : 2.7, rgb(0x6d4a28), GROUND.wood);
-          const overStreet = p.name.startsWith("Мост «") && Math.abs(x - 56) < 6;
+          const overStreet = Math.abs(x - 56) < 6;
           if (y > 1.5 && k % 6 === 1 && !overStreet && !(p.name.includes("Сад — Бассейн") && Math.abs(z + 124) < 6) && !(p.name.includes("Лофт") && Math.abs(x) < 6)) {
             b.box(px, 0, pz, 0.35, y, 0.35, rgb(0x7a5330), GROUND.wood);
             world.circle(px, pz, 0.3);
@@ -177,6 +178,40 @@ export function buildRoofBlocks(
   for (const dx of [-3.6, 3.6]) for (const dz of [-3.4, 3.4]) b.box(LIFT.x + dx, 0, LIFT.z + dz, 0.3, Y + 3.4, 0.3, rgb(0xf59e0b));
   for (const dz of [-3.4, 3.4]) b.box(LIFT.x, Y + 3.2, LIFT.z + dz, 7.5, 0.3, 0.3, rgb(0xf59e0b));
   footprints.push({ x0: -20, x1: -13, z0: -140, z1: -133, tone: 2 });
+
+  // напольные композиции: плоские, по ним можно ездить
+  const paint = (x: number, z: number, sx: number, sz: number, c: number, lift = 0) => b.box(x, Y - 0.09 + lift, z, sx, 0.04, sz, rgb(c));
+  // A «Вертодром»: бетонные квадраты, жёлто-чёрная кромка и разметка руления
+  for (let i = 0; i < 30; i++) for (const z of [-169.6, -134.6]) paint(10.6 + i * 1.2, z, 1.2, 0.8, i % 2 ? 0x1f2937 : 0xfacc15, 0.01);
+  for (let i = 0; i < 9; i++) paint(26, -156 + i * 2.4, 0.5, 1.4, 0xfacc15);
+  paint(39, -144, 11, 11, 0x3f4754);
+  paint(39, -144, 8.5, 8.5, 0x6b7280, 0.01);
+  paint(39, -144, 1.2, 6, 0xf8fafc, 0.02);
+  paint(39, -144, 6, 1.2, 0xf8fafc, 0.02);
+  // B «Сад»: газоны, каменные дорожки и клумбы
+  for (const [x, z] of [[77, -159], [99, -159], [77, -145], [106, -145]]) {
+    paint(x, z, 15, 9, 0x4d8b3a);
+    for (let i = 0; i < 26; i++) paint(x - 6.8 + ((i * 5.3) % 13.6), z - 3.8 + ((i * 2.9) % 7.6), 0.45, 0.45, [0xf472b6, 0xfacc15, 0xf8fafc, 0xa855f7][i % 4], 0.02);
+  }
+  for (let i = 0; i < 40; i++) paint(68 + i * 1.25, -152 + Math.sin(i * 0.5) * 1.3, 0.95, 1.8, i % 2 ? 0xcfc6b0 : 0xb8ae97, 0.02);
+  for (let i = 0; i < 24; i++) paint(90 + Math.sin(i * 0.4), -168 + i * 1.45, 1.6, 1, i % 2 ? 0xcfc6b0 : 0xb8ae97, 0.025);
+  // C «Бассейн»: дощатый настил, шахматный танцпол и пляж с мячами
+  for (let i = 0; i < 26; i++) paint(90, -113.4 + i * 0.46, 19, 0.4, i % 3 ? 0xb7813f : 0x9a6b3a);
+  for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) paint(68.5 + i * 1.4, -92 + j * 1.4, 1.4, 1.4, (i + j) % 2 ? 0x111827 : 0xf1f5f9);
+  paint(106, -88, 16, 13, 0xe8cf94);
+  for (let i = 0; i < 14; i++) paint(99 + ((i * 3.7) % 14), -93.5 + ((i * 2.3) % 11), 0.8, 0.8, [0xef4444, 0x0ea5e9, 0xf8fafc][i % 3], 0.02);
+  // D «Антенны»: дорожки микросхемы и большое граффити
+  paint(-32, -96, 42, 0.35, 0x22d3ee);
+  for (let i = 0; i < 9; i++) {
+    const x = -51 + i * 4.8;
+    paint(x, -96 + (i % 2 ? 4 : -4), 0.35, 8, 0x22d3ee);
+    paint(x, -96 + (i % 2 ? 8 : -8), 1.2, 1.2, i % 3 ? 0xfacc15 : 0xf43f5e, 0.02);
+  }
+  for (let k = 0; k < 60; k++) paint(-22 + Math.cos(k * 0.21) * (k * 0.11), -101 + Math.sin(k * 0.21) * (k * 0.11), 0.9, 0.9, [0xf43f5e, 0xfacc15, 0xa78bfa, 0x4ade80][Math.floor(k / 15)], 0.02 + k * 0.0002);
+  // E «Лофт»: паркет, красная дорожка и шахматная доска
+  for (let i = 0; i < 24; i++) paint(-17, -169.4 + i * 1.18, 13.5, 1.1, i % 2 ? 0xa9713d : 0x8b5a2b);
+  paint(-17, -154, 4, 22, 0x991b1b, 0.02);
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) paint(-20 + i * 1.2, -150 + j * 1.2, 1.2, 1.2, (i + j) % 2 ? 0x14161a : 0xf1ede2, 0.04);
 
   const vent = (id: Roof["id"], x: number, z: number) => {
     b.box(x, Y - 0.1, z, 2, 1.1, 1.6, rgb(0xcbd5e1));
@@ -304,6 +339,7 @@ export class Rooftops {
   private stars: Star[] = [];
   private pads: THREE.Group[] = [];
   private cabin = new THREE.Group();
+  private life = liveRoofs(ROOF_Y);
   private pos = { x: 0, z: 0, h: 0 };
   private cooldown = 0;
   private liftArmed = true;
@@ -311,6 +347,7 @@ export class Rooftops {
 
   constructor(scene: THREE.Scene) {
     scene.add(this.group);
+    this.group.add(this.life.group);
     const arrowGeo = new THREE.ConeGeometry(0.8, 1.8, 4).rotateX(Math.PI / 2);
     const part = (g: THREE.Object3D, c: number, x: number, y: number, z: number, sx: number, sy: number, sz: number) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), new THREE.MeshLambertMaterial({ color: c }));
@@ -535,6 +572,7 @@ export class Rooftops {
 
   /** анимация и сбор звёзд; возвращает число подобранных */
   update(dt: number, x: number, z: number) {
+    this.life.update(this.t);
     this.t += dt;
     this.cooldown = Math.max(0, this.cooldown - dt);
     this.pads.forEach((p, i) => {

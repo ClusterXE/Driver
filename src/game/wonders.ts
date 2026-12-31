@@ -10,14 +10,14 @@ import type { ReactKey } from "./dialogue";
 export type WonderId = Extract<ReactKey, "ufo" | "duck" | "penguins" | "moneytruck" | "marching" | "meteor" | "chickens" | "balloonman">;
 
 export const WONDER_TEXT: Record<WonderId, string> = {
-  ufo: "🛸 Тарелка похищает корову прямо над дорогой!",
-  duck: "🦆 По улице катится гигантская резиновая утка!",
-  penguins: "🐧 Пингвины переходят дорогу!",
-  moneytruck: "💸 Инкассаторы рассыпали деньги — подбирайте!",
-  marching: "🎺 Оркестр марширует через перекрёсток!",
-  meteor: "☄️ Метеорит! Осколки можно сдать в музей!",
-  chickens: "🐔 Куриный побег!",
-  balloonman: "🎈 Продавца шаров уносит в небо!",
+  ufo: "Тарелка похищает корову прямо над дорогой!",
+  duck: "По улице катится гигантская резиновая утка!",
+  penguins: "Пингвины переходят дорогу!",
+  moneytruck: "Инкассаторы рассыпали деньги — подбирайте!",
+  marching: "Оркестр марширует через перекрёсток!",
+  meteor: "Метеорит! Осколки можно сдать в музей!",
+  chickens: "Куриный побег!",
+  balloonman: "Продавца шаров уносит в небо!",
 };
 
 export interface WonderEvents {
@@ -72,7 +72,7 @@ const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 export class Wonders {
   list: Wonder[] = [];
   private group = new THREE.Group();
-  private next = 35;
+  private next = 110;
   private last: WonderId | null = null;
   private carMat = cityMaterial();
   private crowd: Crowd;
@@ -89,7 +89,7 @@ export class Wonders {
 
   clear() {
     for (const w of [...this.list]) this.destroy(w);
-    this.next = 35;
+    this.next = 110;
   }
 
   private destroy(w: Wonder) {
@@ -301,7 +301,7 @@ export class Wonders {
     this.next -= dt;
     if (this.next <= 0 && Math.abs(player.speed) > 3 && !this.list.length) {
       const id = this.spawn(player);
-      this.next = id ? rnd(40, 75) : 3;
+      this.next = id ? rnd(130, 230) : 3;
       return id;
     }
     return null;

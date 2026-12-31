@@ -81,15 +81,15 @@ const poster = (bg: string, big: string, title: string, sub: string, fg = "#fff"
 
 const POSTERS: Painter[] = [
   poster("#0b2a5b", "TAXI", "МАРСЕЛЬ", "скоро на всех экранах", "#fff", "#ffd23b"),
-  poster("#7a1022", "★", "РОЗЫСК", "Дон Витторио · 1 000 000 ₽", "#fff", "#f5e6c8"),
-  poster("#14532d", "🍕", "У СЕНСЕЯ", "пицца даже в люк", "#fff", "#fbbf24"),
-  poster("#4c1d95", "🎪", "ЦИРК", "только до воскресенья", "#fff", "#f9a8d4"),
-  poster("#111827", "🦇", "ГДЕ ОН?", "герой, которого ждём", "#e5e7eb", "#facc15"),
-  poster("#b91c1c", "🕷", "DAILY BUGLE", "паук: друг или угроза?", "#fff", "#e2e8f0"),
-  poster("#0369a1", "📻", "COZY FM", "88.3 — спокойная волна", "#fff", "#bae6fd"),
+  poster("#7a1022", "", "РОЗЫСК", "Дон Витторио · 1 000 000 ₽", "#fff", "#f5e6c8"),
+  poster("#14532d", "", "У СЕНСЕЯ", "пицца даже в люк", "#fff", "#fbbf24"),
+  poster("#4c1d95", "", "ЦИРК", "только до воскресенья", "#fff", "#f9a8d4"),
+  poster("#111827", "", "ГДЕ ОН?", "герой, которого ждём", "#e5e7eb", "#facc15"),
+  poster("#b91c1c", "", "DAILY BUGLE", "паук: друг или угроза?", "#fff", "#e2e8f0"),
+  poster("#0369a1", "", "COZY FM", "88.3 — спокойная волна", "#fff", "#bae6fd"),
   poster("#c2410c", "65", "НЕ ГОНИ", "полиция всё видит", "#fff", "#fff7ed"),
-  poster("#065f46", "✈", "ЮЖНЫЙ", "аэропорт за городом", "#fff", "#a7f3d0"),
-  poster("#be185d", "♫", "КОНЦЕРТ", "на площади в 19:00", "#fff", "#fde047"),
+  poster("#065f46", "", "ЮЖНЫЙ", "аэропорт за городом", "#fff", "#a7f3d0"),
+  poster("#be185d", "", "КОНЦЕРТ", "на площади в 19:00", "#fff", "#fde047"),
 ];
 
 const ADS: [string, string, string, string][] = [
@@ -322,15 +322,7 @@ export function buildDecor(city: City, crowd: Crowd): Decor {
   });
 
   // ---------- загород ----------
-  for (let x = 258; x < COUNTRY.x1 + 60; x += 48)
-    for (let z = -110; z < 230; z += 48) {
-      if (z + 48 > RIVER.z0 && z < RIVER.z1) {
-        b.flat(x, x + 48, z, RIVER.z0, 0.1, [1.15, 1.3, 0.95], GROUND.grass);
-        b.flat(x, x + 48, RIVER.z0, RIVER.z1, -0.6, rgb(0x2f7fb5));
-        b.flat(x, x + 48, RIVER.z1, z + 48, 0.1, [1.15, 1.3, 0.95], GROUND.grass);
-      } else b.flat(x, x + 48, z, z + 48, 0.1, [1.15, 1.3, 0.95], GROUND.grass);
-    }
-  const roads = EDGES.filter((e) => e.kind === "road");
+  const roads = EDGES.filter((e) => e.kind === "road" && !e.dirt && e.pts[0].z > -14 && e.pts[0].z < 160 && e.pts[e.pts.length - 1].z > -14 && e.pts[e.pts.length - 1].z < 160);
   for (const e of roads) {
     const start = e.pts[0].x < 189 ? 5 : 0;
     for (let s = start; s < e.len; s += 3) {
@@ -438,8 +430,8 @@ export function buildDecor(city: City, crowd: Crowd): Decor {
   // лес и кусты за городом
   for (let i = 0; i < 1100; i++) {
     const x = 230 + rand() * (COUNTRY.x1 + 40 - 230);
-    const z = -60 + rand() * 260;
-    const outside = x > COUNTRY.x1 || z < COUNTRY.z0 || z > COUNTRY.z1;
+    const z = -20 + rand() * 180;
+    const outside = x > COUNTRY.x1;
     if (z > RIVER.z0 - 2 && z < RIVER.z1 + 2) continue;
     if (!outside && (rand() < 0.55 || !clear(x, z, 7) || (x > 260 && x < 322 && z > 40 && z < 94) || (z < 42 && x > 468) || (z > 56 && z < 102 && x > 428 && x < 534) || Math.hypot(x - 566, z - 62) < 27 || (x > 270 && x < 385 && z > 86 && z < 135))) continue;
     b.place(pick(["pine", "birch", "oak", "pine"]), x, height(x, z), z, rand() * 6, 0.8 + rand() * 0.6);

@@ -1,13 +1,220 @@
+@import "@fontsource/roboto-condensed/cyrillic-400.css";
+@import "@fontsource/roboto-condensed/cyrillic-700.css";
+@import "@fontsource/roboto-condensed/latin-400.css";
+@import "@fontsource/roboto-condensed/latin-700.css";
 @import "tailwindcss";
 
+/* Палитра только из чёрного и его тонов: все цветовые семейства Tailwind сведены к нейтральным */
 @theme {
-  --color-accent-200: #ffc2cc;
-  --color-accent-300: #ff8598;
-  --color-accent-400: #ff4766;
-  --color-accent-500: #e11d48;
-  --color-accent-600: #be123c;
+  --font-sans: "Roboto Condensed", "Arial Narrow", sans-serif;
+
+  --color-accent-200: #e5e5e5;
+  --color-accent-300: #ffffff;
+  --color-accent-400: #f2f2f2;
+  --color-accent-500: #e8e8e8;
+  --color-accent-600: #a3a3a3;
+
+  --color-slate-100: #f5f5f5;
+  --color-slate-200: #e5e5e5;
+  --color-slate-300: #cfcfcf;
+  --color-slate-400: #9d9d9d;
+  --color-slate-500: #777777;
+
+  --color-emerald-200: #f0f0f0;
+  --color-emerald-300: #ededed;
+  --color-emerald-400: #bdbdbd;
+  --color-emerald-500: #6b6b6b;
+  --color-emerald-600: #4a4a4a;
+
+  --color-rose-200: #e0e0e0;
+  --color-rose-300: #b8b8b8;
+  --color-rose-400: #8c8c8c;
+  --color-rose-500: #595959;
+  --color-rose-600: #3b3b3b;
+
+  --color-sky-200: #dddddd;
+  --color-sky-300: #cccccc;
+  --color-sky-400: #a8a8a8;
+  --color-sky-500: #6e6e6e;
+
+  --color-blue-400: #a0a0a0;
+  --color-blue-500: #555555;
+  --color-violet-200: #dddddd;
+  --color-violet-300: #c4c4c4;
+  --color-violet-400: #9a9a9a;
+  --color-violet-500: #5c5c5c;
+  --color-orange-200: #dddddd;
+  --color-orange-400: #a6a6a6;
+  --color-orange-500: #5e5e5e;
+  --color-yellow-300: #e3e3e3;
+  --color-yellow-400: #cfcfcf;
+  --color-amber-300: #dadada;
+  --color-amber-400: #c2c2c2;
+  --color-red-400: #8c8c8c;
+  --color-red-500: #595959;
+  --color-fuchsia-200: #e0e0e0;
+  --color-fuchsia-300: #cfcfcf;
+  --color-fuchsia-400: #9a9a9a;
+  --color-fuchsia-500: #606060;
+  --color-fuchsia-600: #444444;
+  --color-pink-200: #e0e0e0;
+  --color-pink-300: #cfcfcf;
+  --color-pink-400: #9a9a9a;
+  --color-pink-500: #606060;
+  --color-pink-600: #444444;
+  --color-purple-200: #e0e0e0;
+  --color-purple-300: #cfcfcf;
+  --color-purple-400: #9a9a9a;
+  --color-purple-500: #606060;
+  --color-purple-600: #444444;
+  --color-indigo-200: #e0e0e0;
+  --color-indigo-300: #cfcfcf;
+  --color-indigo-400: #9a9a9a;
+  --color-indigo-500: #606060;
+  --color-indigo-600: #444444;
+  --color-teal-200: #e0e0e0;
+  --color-teal-300: #cfcfcf;
+  --color-teal-400: #9a9a9a;
+  --color-teal-500: #606060;
+  --color-teal-600: #444444;
+  --color-cyan-200: #e0e0e0;
+  --color-cyan-300: #cfcfcf;
+  --color-cyan-400: #9a9a9a;
+  --color-cyan-500: #606060;
+  --color-cyan-600: #444444;
+  --color-green-200: #e0e0e0;
+  --color-green-300: #cfcfcf;
+  --color-green-400: #9a9a9a;
+  --color-green-500: #606060;
+  --color-green-600: #444444;
+  --color-lime-200: #e0e0e0;
+  --color-lime-300: #cfcfcf;
+  --color-lime-400: #9a9a9a;
+  --color-lime-500: #606060;
+  --color-lime-600: #444444;
+  --color-fuchsia-200: #e0e0e0;
+  --color-fuchsia-300: #cfcfcf;
+  --color-fuchsia-400: #9a9a9a;
+  --color-fuchsia-500: #606060;
+  --color-fuchsia-600: #444444;
+  --color-pink-200: #e0e0e0;
+  --color-pink-300: #cfcfcf;
+  --color-pink-400: #9a9a9a;
+  --color-pink-500: #606060;
+  --color-pink-600: #444444;
+  --color-purple-200: #e0e0e0;
+  --color-purple-300: #cfcfcf;
+  --color-purple-400: #9a9a9a;
+  --color-purple-500: #606060;
+  --color-purple-600: #444444;
+  --color-indigo-200: #e0e0e0;
+  --color-indigo-300: #cfcfcf;
+  --color-indigo-400: #9a9a9a;
+  --color-indigo-500: #606060;
+  --color-indigo-600: #444444;
+  --color-teal-200: #e0e0e0;
+  --color-teal-300: #cfcfcf;
+  --color-teal-400: #9a9a9a;
+  --color-teal-500: #606060;
+  --color-teal-600: #444444;
+  --color-cyan-200: #e0e0e0;
+  --color-cyan-300: #cfcfcf;
+  --color-cyan-400: #9a9a9a;
+  --color-cyan-500: #606060;
+  --color-cyan-600: #444444;
+  --color-green-200: #e0e0e0;
+  --color-green-300: #cfcfcf;
+  --color-green-400: #9a9a9a;
+  --color-green-500: #606060;
+  --color-green-600: #444444;
+  --color-lime-200: #e0e0e0;
+  --color-lime-300: #cfcfcf;
+  --color-lime-400: #9a9a9a;
+  --color-lime-500: #606060;
+  --color-lime-600: #444444;
 }
 
+/* плоский интерфейс: никаких скруглений */
+*,
+*::before,
+*::after {
+  border-radius: 0 !important;
+}
+
+/* плиты в духе Forza Motorsport */
+.fz-panel {
+  background: linear-gradient(180deg, rgba(18, 18, 19, 0.94), rgba(7, 7, 8, 0.9));
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  color: #fff;
+}
+.fz-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #8f8f8f;
+}
+.fz-title {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  line-height: 1.05;
+}
+.fz-tile {
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  transition: background 0.14s, color 0.14s;
+}
+.fz-tile:hover:not(:disabled),
+.fz-tile[data-on="true"] {
+  background: #fff;
+  color: #000;
+}
+.fz-tile:hover:not(:disabled) *,
+.fz-tile[data-on="true"] * {
+  color: #000;
+}
+.fz-tile:disabled {
+  opacity: 0.35;
+}
+
+/* раскрытие меню уровня */
+.fz-unfold {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition: grid-template-rows 0.42s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.3s, visibility 0s 0.42s;
+}
+.fz-unfold[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition: grid-template-rows 0.42s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.3s;
+}
+.fz-unfold > div {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* стрелка без значков: две грани квадрата */
+.fz-chevron {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-top: 2px solid currentColor;
+  border-right: 2px solid currentColor;
+}
+
+@keyframes fz-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.fz-in {
+  animation: fz-in 0.3s ease-out;
+}
 @keyframes ticker {
   to {
     transform: translateX(-100%);

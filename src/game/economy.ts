@@ -7,9 +7,17 @@ const COUNTRY_POINTS: [number, number, string][] = [
   [560, 10, "Аэропорт «Южный», терминал"],
   [342, 34, "Ферма дяди Вити"],
   [614, 92, "Турбаза «Озеро»"],
+  [330, -92, "Сосновка, околица"],
+  [440, -140, "Озёрки, у церкви"],
+  [558, -110, "Дальний хутор"],
+  [520, 220, "Заречье, пристань"],
+  [400, 272, "Медовое, пасечный двор"],
+  [270, 220, "Лесной кордон"],
 ];
-function countrySpot(skip?: Spot): Spot {
-  const list = COUNTRY_POINTS.filter((p) => p[2] !== skip?.name);
+function countrySpot(skip?: Spot, from?: V2): Spot {
+  let list = COUNTRY_POINTS.filter((p) => p[2] !== skip?.name);
+  // подача — только из трёх ближайших точек
+  if (from) list = list.sort((a, b) => Math.hypot(a[0] - from.x, a[1] - from.z) - Math.hypot(b[0] - from.x, b[1] - from.z)).slice(0, 3);
   const [x, z, name] = list[Math.floor(Math.random() * list.length)];
   const pr = project({ x, z });
   return { ...makeSpot(pr.edge, pr.s), name };
@@ -60,58 +68,58 @@ export interface ShopItem<Id> {
   levels: [string, string, string];
 }
 export const UPGRADES: ShopItem<UpgradeId>[] = [
-  { id: "nitro", name: "Нитро-система", icon: "🚀", desc: "Баллоны под капотом. Жмите Shift.", cost: [2200, 5500, 12000], levels: ["запас +35%, зарядка +30%", "запас +70%, зарядка +60%", "запас вдвое, зарядка +90%"] },
-  { id: "tires", name: "Дрифт-резина", icon: "🛞", desc: "Пробел + поворот: управляемый занос.", cost: [1600, 4200, 9500], levels: ["деньги за дрифт +50%", "деньги +100%, занос стабильнее", "деньги +150%, нитро от дрифта вдвое"] },
-  { id: "armor", name: "Бронеплёнка", icon: "🛡️", desc: "Меньше урона от аварий и пуль.", cost: [2000, 5000, 10000], levels: ["урон −20%", "урон −40%", "урон −60%"] },
-  { id: "engine", name: "Двигатель", icon: "⚙️", desc: "Бодрее стартует и разгоняется.", cost: [2500, 6000, 14000], levels: ["+10% разгон", "+20% разгон", "+30% разгон"] },
-  { id: "brakes", name: "Тормоза", icon: "🛑", desc: "Короче тормозной путь.", cost: [1500, 4000, 9000], levels: ["+12% торможение", "+24% торможение", "+36% торможение"] },
-  { id: "suspension", name: "Подвеска", icon: "🔩", desc: "Пассажир меньше чувствует манёвры.", cost: [2000, 5000, 11000], levels: ["мягкость +12%", "мягкость +24%", "мягкость +36%"] },
-  { id: "tank", name: "Эко-мотор", icon: "⛽", desc: "Топлива уходит меньше.", cost: [1800, 4500, 8000], levels: ["−18% расход", "−36% расход", "−54% расход"] },
-  { id: "climate", name: "Климат-контроль", icon: "❄️", desc: "Уют в салоне в непогоду.", cost: [1500, 3500, 7000], levels: ["+15% чаевые в непогоду", "+30% чаевые в непогоду", "+45% чаевые в непогоду"] },
-  { id: "sign", name: "Световой короб", icon: "🚖", desc: "Яркие шашечки на крыше видно издалека.", cost: [1400, 3800, 8500], levels: ["тариф +3%", "тариф +6%", "тариф +10%"] },
-  { id: "interior", name: "Кожаный салон", icon: "💺", desc: "Мягкие кресла и зарядка для телефона.", cost: [2400, 6500, 13000], levels: ["чаевые чаще на 10%", "чаевые чаще на 20%", "чаевые чаще на 30%, тряска меньше"] },
-  { id: "audio", name: "Аудиосистема", icon: "🔊", desc: "Хороший звук поднимает чаевые.", cost: [1200, 3000, 6000], levels: ["+8% чаевые с радио", "+16% чаевые с радио", "+24% чаевые с радио"] },
+  { id: "nitro", name: "Нитро-система", icon: "", desc: "Баллоны под капотом. Жмите Shift.", cost: [2200, 5500, 12000], levels: ["запас +35%, зарядка +30%", "запас +70%, зарядка +60%", "запас вдвое, зарядка +90%"] },
+  { id: "tires", name: "Дрифт-резина", icon: "", desc: "Пробел + поворот: управляемый занос.", cost: [1600, 4200, 9500], levels: ["деньги за дрифт +50%", "деньги +100%, занос стабильнее", "деньги +150%, нитро от дрифта вдвое"] },
+  { id: "armor", name: "Бронеплёнка", icon: "", desc: "Меньше урона от аварий и пуль.", cost: [2000, 5000, 10000], levels: ["урон −20%", "урон −40%", "урон −60%"] },
+  { id: "engine", name: "Двигатель", icon: "", desc: "Бодрее стартует и разгоняется.", cost: [2500, 6000, 14000], levels: ["+10% разгон", "+20% разгон", "+30% разгон"] },
+  { id: "brakes", name: "Тормоза", icon: "", desc: "Короче тормозной путь.", cost: [1500, 4000, 9000], levels: ["+12% торможение", "+24% торможение", "+36% торможение"] },
+  { id: "suspension", name: "Подвеска", icon: "", desc: "Пассажир меньше чувствует манёвры.", cost: [2000, 5000, 11000], levels: ["мягкость +12%", "мягкость +24%", "мягкость +36%"] },
+  { id: "tank", name: "Эко-мотор", icon: "", desc: "Топлива уходит меньше.", cost: [1800, 4500, 8000], levels: ["−18% расход", "−36% расход", "−54% расход"] },
+  { id: "climate", name: "Климат-контроль", icon: "", desc: "Уют в салоне в непогоду.", cost: [1500, 3500, 7000], levels: ["+15% чаевые в непогоду", "+30% чаевые в непогоду", "+45% чаевые в непогоду"] },
+  { id: "sign", name: "Световой короб", icon: "", desc: "Яркие шашечки на крыше видно издалека.", cost: [1400, 3800, 8500], levels: ["тариф +3%", "тариф +6%", "тариф +10%"] },
+  { id: "interior", name: "Кожаный салон", icon: "", desc: "Мягкие кресла и зарядка для телефона.", cost: [2400, 6500, 13000], levels: ["чаевые чаще на 10%", "чаевые чаще на 20%", "чаевые чаще на 30%, тряска меньше"] },
+  { id: "audio", name: "Аудиосистема", icon: "", desc: "Хороший звук поднимает чаевые.", cost: [1200, 3000, 6000], levels: ["+8% чаевые с радио", "+16% чаевые с радио", "+24% чаевые с радио"] },
 ];
 
 export type BizId = "dispatch" | "wash" | "service" | "station" | "ads" | "cafe" | "airport" | "charge" | "rent" | "school" | "radio" | "parking" | "merch" | "drone" | "hotel" | "tower";
 export const BUSINESS: (ShopItem<BizId> & { income: number[] })[] = [
-  { id: "dispatch", name: "Диспетчерская", icon: "📡", desc: "Ловит больше заказов по городу.", cost: [3000, 9000, 20000], income: [0, 0, 0, 0],
+  { id: "dispatch", name: "Диспетчерская", icon: "", desc: "Ловит больше заказов по городу.", cost: [3000, 9000, 20000], income: [0, 0, 0, 0],
     levels: ["заказы на 20% чаще", "+35% чаще, 4 заказа в списке", "+50% чаще, тариф +5%"] },
-  { id: "wash", name: "Автомойка", icon: "🧽", desc: "Чистая машина нравится клиентам, мойка приносит доход.", cost: [4000, 10000, 22000], income: [0, 40, 90, 170],
+  { id: "wash", name: "Автомойка", icon: "", desc: "Чистая машина нравится клиентам, мойка приносит доход.", cost: [4000, 10000, 22000], income: [0, 40, 90, 170],
     levels: ["40 ₽/ч, чаевые чаще на 8%", "90 ₽/ч, чаевые чаще на 16%", "170 ₽/ч, чаевые чаще на 24%"] },
-  { id: "service", name: "Свой автосервис", icon: "🔧", desc: "Машина изнашивается медленнее, ремонт чужих машин даёт доход.", cost: [6000, 15000, 30000], income: [0, 60, 130, 240],
+  { id: "service", name: "Свой автосервис", icon: "", desc: "Машина изнашивается медленнее, ремонт чужих машин даёт доход.", cost: [6000, 15000, 30000], income: [0, 60, 130, 240],
     levels: ["износ −25%, 60 ₽/ч", "износ −45%, 130 ₽/ч", "износ −65%, 240 ₽/ч"] },
-  { id: "station", name: "Своя АЗС", icon: "🏪", desc: "Топливо по себестоимости и выручка с колонок.", cost: [8000, 20000, 42000], income: [0, 80, 180, 320],
+  { id: "station", name: "Своя АЗС", icon: "", desc: "Топливо по себестоимости и выручка с колонок.", cost: [8000, 20000, 42000], income: [0, 80, 180, 320],
     levels: ["топливо −20%, 80 ₽/ч", "топливо −40%, 180 ₽/ч", "топливо −60%, 320 ₽/ч"] },
-  { id: "ads", name: "Рекламный щит", icon: "📢", desc: "Узнаваемый бренд берёт дороже.", cost: [2500, 7000, 16000], income: [0, 0, 0, 0],
+  { id: "ads", name: "Рекламный щит", icon: "", desc: "Узнаваемый бренд берёт дороже.", cost: [2500, 7000, 16000], income: [0, 0, 0, 0],
     levels: ["тариф +4%", "тариф +8%", "тариф +12%"] },
 ];
 BUSINESS.push(
-  { id: "cafe", name: "Кофейня для таксистов", icon: "☕", desc: "Пассажирам стаканчик в дорогу, вам выручка.", cost: [3500, 9500, 21000], income: [0, 50, 110, 210],
+  { id: "cafe", name: "Кофейня для таксистов", icon: "", desc: "Пассажирам стаканчик в дорогу, вам выручка.", cost: [3500, 9500, 21000], income: [0, 50, 110, 210],
     levels: ["50 ₽/ч, чаевые +10%", "110 ₽/ч, чаевые +20%", "210 ₽/ч, чаевые +30%"] },
-  { id: "airport", name: "Трансфер в аэропорт", icon: "✈️", desc: "Договор с аэропортом на загородные поездки.", cost: [5000, 13000, 28000], income: [0, 30, 70, 140],
+  { id: "airport", name: "Трансфер в аэропорт", icon: "", desc: "Договор с аэропортом на загородные поездки.", cost: [5000, 13000, 28000], income: [0, 30, 70, 140],
     levels: ["загород чаще, тариф +10%", "ещё чаще, тариф +20%", "постоянный поток, тариф +30%"] },
 );
 BUSINESS.push(
-  { id: "charge", name: "Электрозаправки", icon: "⚡", desc: "Станции зарядки по всему городу.", cost: [9000, 22000, 45000], income: [0, 95, 210, 380],
+  { id: "charge", name: "Электрозаправки", icon: "", desc: "Станции зарядки по всему городу.", cost: [9000, 22000, 45000], income: [0, 95, 210, 380],
     levels: ["2 станции, 95 ₽/ч", "5 станций, 210 ₽/ч", "сеть по городу, 380 ₽/ч"] },
-  { id: "rent", name: "Прокат машин", icon: "🔑", desc: "Свободные машины зарабатывают в аренде.", cost: [15000, 35000, 70000], income: [0, 170, 390, 720],
+  { id: "rent", name: "Прокат машин", icon: "", desc: "Свободные машины зарабатывают в аренде.", cost: [15000, 35000, 70000], income: [0, 170, 390, 720],
     levels: ["3 машины, 170 ₽/ч", "8 машин, 390 ₽/ч", "20 машин, 720 ₽/ч"] },
-  { id: "school", name: "Своя автошкола", icon: "🎓", desc: "Учите новичков там, где учились сами.", cost: [7000, 18000, 36000], income: [0, 75, 165, 300],
+  { id: "school", name: "Своя автошкола", icon: "", desc: "Учите новичков там, где учились сами.", cost: [7000, 18000, 36000], income: [0, 75, 165, 300],
     levels: ["75 ₽/ч, опыт +5%", "165 ₽/ч, опыт +10%", "300 ₽/ч, опыт +15%"] },
-  { id: "radio", name: "Студия Cozy FM", icon: "📻", desc: "Своя волна: реклама приносит деньги.", cost: [12000, 28000, 55000], income: [0, 120, 260, 480],
+  { id: "radio", name: "Студия Cozy FM", icon: "", desc: "Своя волна: реклама приносит деньги.", cost: [12000, 28000, 55000], income: [0, 120, 260, 480],
     levels: ["ночной эфир, 120 ₽/ч", "дневной эфир, 260 ₽/ч", "весь эфир, 480 ₽/ч"] },
 );
 BUSINESS.push(
-  { id: "parking", name: "Платная парковка", icon: "🅿️", desc: "Свой двор со шлагбаумом: деньги капают, пока вы катаетесь.", cost: [2800, 7500, 17000], income: [0, 35, 85, 165],
+  { id: "parking", name: "Платная парковка", icon: "", desc: "Свой двор со шлагбаумом: деньги капают, пока вы катаетесь.", cost: [2800, 7500, 17000], income: [0, 35, 85, 165],
     levels: ["8 мест, 35 ₽/ч", "24 места, 85 ₽/ч", "многоуровневая, 165 ₽/ч"] },
-  { id: "merch", name: "Лавка сувениров", icon: "🧸", desc: "Уточки и брелоки с вашим такси.", cost: [4500, 11000, 24000], income: [0, 55, 125, 235],
+  { id: "merch", name: "Лавка сувениров", icon: "", desc: "Уточки и брелоки с вашим такси.", cost: [4500, 11000, 24000], income: [0, 55, 125, 235],
     levels: ["ларёк, 55 ₽/ч", "магазин, 125 ₽/ч", "бренд города, 235 ₽/ч"] },
-  { id: "drone", name: "Доставка дронами", icon: "🚁", desc: "Посылки летают над пробками.", cost: [14000, 32000, 65000], income: [0, 160, 360, 660],
+  { id: "drone", name: "Доставка дронами", icon: "", desc: "Посылки летают над пробками.", cost: [14000, 32000, 65000], income: [0, 160, 360, 660],
     levels: ["3 дрона, 160 ₽/ч", "9 дронов, 360 ₽/ч", "рой, 660 ₽/ч"] },
-  { id: "hotel", name: "Отель «У счётчика»", icon: "🏨", desc: "Гости отеля заказывают только ваше такси.", cost: [22000, 48000, 95000], income: [0, 250, 560, 1000],
+  { id: "hotel", name: "Отель «У счётчика»", icon: "", desc: "Гости отеля заказывают только ваше такси.", cost: [22000, 48000, 95000], income: [0, 250, 560, 1000],
     levels: ["12 номеров, 250 ₽/ч", "40 номеров, 560 ₽/ч", "пять звёзд, 1000 ₽/ч"] },
-  { id: "tower", name: "Башня Driver", icon: "🗼", desc: "Небоскрёб с вашими шашечками. Вершина империи.", cost: [60000, 120000, 240000], income: [0, 600, 1300, 2400],
+  { id: "tower", name: "Башня Driver", icon: "", desc: "Небоскрёб с вашими шашечками. Вершина империи.", cost: [60000, 120000, 240000], income: [0, 600, 1300, 2400],
     levels: ["10 этажей, 600 ₽/ч", "30 этажей, 1300 ₽/ч, тариф +5%", "шпиль в облаках, 2400 ₽/ч, тариф +10%"] },
 );
 
@@ -127,12 +135,12 @@ export interface Synergy {
   tip?: number;
 }
 export const SYNERGIES: Synergy[] = [
-  { id: "road", icon: "🛠️", name: "Придорожный комплекс", need: { wash: 1, service: 1, station: 1 }, desc: "+150 ₽/ч", income: 150 },
-  { id: "media", icon: "📺", name: "Медиахолдинг", need: { ads: 2, radio: 1 }, desc: "тариф +8%", fare: 0.08 },
-  { id: "hospitality", icon: "🛎️", name: "Гостеприимство", need: { cafe: 2, hotel: 1 }, desc: "чаевые +20%", tip: 0.2 },
-  { id: "green", icon: "🌱", name: "Зелёный город", need: { charge: 2, drone: 1 }, desc: "+250 ₽/ч", income: 250 },
-  { id: "brand", icon: "⭐", name: "Народный бренд", need: { merch: 2, ads: 1, parking: 1 }, desc: "тариф +5% и чаевые +10%", fare: 0.05, tip: 0.1 },
-  { id: "empire", icon: "👑", name: "Транспортная империя", need: { tower: 1, airport: 2, rent: 2, dispatch: 2 }, desc: "+700 ₽/ч, тариф +10%", income: 700, fare: 0.1 },
+  { id: "road", icon: "", name: "Придорожный комплекс", need: { wash: 1, service: 1, station: 1 }, desc: "+150 ₽/ч", income: 150 },
+  { id: "media", icon: "", name: "Медиахолдинг", need: { ads: 2, radio: 1 }, desc: "тариф +8%", fare: 0.08 },
+  { id: "hospitality", icon: "", name: "Гостеприимство", need: { cafe: 2, hotel: 1 }, desc: "чаевые +20%", tip: 0.2 },
+  { id: "green", icon: "", name: "Зелёный город", need: { charge: 2, drone: 1 }, desc: "+250 ₽/ч", income: 250 },
+  { id: "brand", icon: "", name: "Народный бренд", need: { merch: 2, ads: 1, parking: 1 }, desc: "тариф +5% и чаевые +10%", fare: 0.05, tip: 0.1 },
+  { id: "empire", icon: "", name: "Транспортная империя", need: { tower: 1, airport: 2, rent: 2, dispatch: 2 }, desc: "+700 ₽/ч, тариф +10%", income: 700, fare: 0.1 },
 ];
 export const synergyOn = (business: Record<BizId, number>, s: Synergy) => Object.entries(s.need).every(([k, v]) => business[k as BizId] >= v);
 export const synergyBonus = (business: Record<BizId, number>, key: "income" | "fare" | "tip") =>
@@ -142,7 +150,7 @@ export const PROMO_MINUTES = 360;
 export const promoCost = (level: number) => 800 + level * 250;
 
 export const OFFICE_ITEM: ShopItem<"office"> = {
-  id: "office", name: "Офис таксопарка", icon: "🏢", desc: "Места для наёмных водителей — они зарабатывают сами.", cost: [0, 8000, 25000],
+  id: "office", name: "Офис таксопарка", icon: "", desc: "Места для наёмных водителей — они зарабатывают сами.", cost: [0, 8000, 25000],
   levels: ["2 водителя", "5 водителей", "8 водителей"],
 };
 
@@ -161,12 +169,12 @@ export const LICENSE_DAILY = 300;
 
 export type WeatherId = "clear" | "cloudy" | "rain" | "storm" | "fog" | "snow";
 export const WEATHER: Record<WeatherId, { label: string; icon: string; price: number; grip: number; tip: number; weight: number }> = {
-  clear: { label: "Ясно", icon: "☀️", price: 1, grip: 1, tip: 1, weight: 34 },
-  cloudy: { label: "Облачно", icon: "☁️", price: 1, grip: 1, tip: 1, weight: 22 },
-  rain: { label: "Дождь", icon: "🌧️", price: 1.2, grip: 0.82, tip: 1.2, weight: 18 },
-  storm: { label: "Гроза", icon: "⛈️", price: 1.5, grip: 0.74, tip: 1.4, weight: 8 },
-  fog: { label: "Туман", icon: "🌫️", price: 1.15, grip: 0.95, tip: 1.1, weight: 9 },
-  snow: { label: "Снег", icon: "❄️", price: 1.35, grip: 0.66, tip: 1.3, weight: 9 },
+  clear: { label: "Ясно", icon: "", price: 1, grip: 1, tip: 1, weight: 34 },
+  cloudy: { label: "Облачно", icon: "", price: 1, grip: 1, tip: 1, weight: 22 },
+  rain: { label: "Дождь", icon: "", price: 1.2, grip: 0.82, tip: 1.2, weight: 18 },
+  storm: { label: "Гроза", icon: "", price: 1.5, grip: 0.74, tip: 1.4, weight: 8 },
+  fog: { label: "Туман", icon: "", price: 1.15, grip: 0.95, tip: 1.1, weight: 9 },
+  snow: { label: "Снег", icon: "", price: 1.35, grip: 0.66, tip: 1.3, weight: 9 },
 };
 
 export function timeInfo(hour: number) {
@@ -177,11 +185,11 @@ export function timeInfo(hour: number) {
 
 export type PaxType = "normal" | "hurry" | "careful" | "vip" | "party";
 export const PAX: Record<PaxType, { label: string; icon: string; note: string; fare: number; tip: number; comfort: number; speed: number; time: number }> = {
-  normal: { label: "Обычный", icon: "🙂", note: "Довезите нормально", fare: 1, tip: 0.4, comfort: 1, speed: 1, time: 1 },
-  hurry: { label: "Спешит", icon: "⏱️", note: "Опаздываю! Можно побыстрее", fare: 1.15, tip: 0.55, comfort: 0.5, speed: 0.15, time: 2.2 },
-  careful: { label: "Осторожный", icon: "🧓", note: "Только без лихачества", fare: 1, tip: 0.6, comfort: 1.7, speed: 1.9, time: 0.3 },
-  vip: { label: "VIP", icon: "💼", note: "Ожидаю безупречный сервис", fare: 1.7, tip: 0.7, comfort: 1.4, speed: 1.2, time: 1.2 },
-  party: { label: "С вечеринки", icon: "🥳", note: "Плавнее, меня укачивает…", fare: 1.1, tip: 0.5, comfort: 1.9, speed: 0.8, time: 0.3 },
+  normal: { label: "Обычный", icon: "", note: "Довезите нормально", fare: 1, tip: 0.4, comfort: 1, speed: 1, time: 1 },
+  hurry: { label: "Спешит", icon: "", note: "Опаздываю! Можно побыстрее", fare: 1.15, tip: 0.55, comfort: 0.5, speed: 0.15, time: 2.2 },
+  careful: { label: "Осторожный", icon: "", note: "Только без лихачества", fare: 1, tip: 0.6, comfort: 1.7, speed: 1.9, time: 0.3 },
+  vip: { label: "VIP", icon: "", note: "Ожидаю безупречный сервис", fare: 1.7, tip: 0.7, comfort: 1.4, speed: 1.2, time: 1.2 },
+  party: { label: "С вечеринки", icon: "", note: "Плавнее, меня укачивает…", fare: 1.1, tip: 0.5, comfort: 1.9, speed: 0.8, time: 0.3 },
 };
 
 const NAMES = ["Анна", "Игорь", "Мария", "Дмитрий", "Елена", "Сергей", "Алина", "Тимур", "Вера", "Никита", "Галина Петровна", "Артём", "Ксения", "Михаил", "Лев Борисович", "Зарина"];
@@ -221,7 +229,7 @@ export function makeOrder(opts: {
     pickup = randomSpot();
   }
   // из-за города чаще берём загородных клиентов
-  if (opts.from.x > 215 && Math.random() < 0.7) pickup = countrySpot();
+  if (opts.from.x > 215 && Math.random() < 0.7) pickup = countrySpot(undefined, opts.from);
   let dropoff = randomSpot();
   for (let k = 0; k < 40 && Math.hypot(pickup.x - dropoff.x, pickup.z - dropoff.z) < 110; k++) dropoff = randomSpot();
   const air = opts.airport ?? 0;
@@ -287,6 +295,8 @@ export interface SaveData {
   business: Record<BizId, number>;
   autoAccept: boolean;
   missionsDone: string[];
+  /** найденные коллекционные предметы */
+  relics?: string[];
   jumps: number;
   drift: number;
   /** уровень таксиста 1..25 и опыт внутри уровня */

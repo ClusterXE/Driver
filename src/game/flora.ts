@@ -304,12 +304,12 @@ export function buildFlora(city: City, crowd: Crowd): Decor {
   // снежные горы на севере
   for (let i = 0; i < 26; i++) {
     const x = range(236, 690);
-    const z = range(188, 226);
+    const z = range(376, 410);
     const h = range(12, 26);
     b.cone(x, -0.5, z, h * 0.75, h, 6, rgb(0x8b95a3), rgb(0x79828f));
     b.cone(x, h * 0.62 - 0.5, z, h * 0.29, h * 0.385, 6, rgb(0xf8fafc));
   }
-  scatter(240, 690, 162, 186, 110, ["PineTree_Snow_1", "PineTree_1", "PineTree_2", "CommonTree_Snow_1"], { r: 1.4 });
+  scatter(240, 690, 344, 366, 110, ["PineTree_Snow_1", "PineTree_1", "PineTree_2", "CommonTree_Snow_1"], { r: 1.4 });
   scatter(240, 690, 154, 190, 70, ROCKS, { r: 1, s: [1, 2.6] });
   // сосновый бор на юге за рекой
   scatter(240, 690, -108, -52, 150, ["PineTree_1", "PineTree_2", "PineTree_3", "PineTree_3", "BirchTree_2"], { r: 1.4 });

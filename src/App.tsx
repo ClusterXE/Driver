@@ -8,6 +8,8 @@ import Hud from "./components/Hud";
 import LevelBadge from "./components/LevelBadge";
 import Menu from "./components/Menu";
 import Phone from "./components/Phone";
+import Radio from "./components/Radio";
+import TrophyRoom from "./components/TrophyRoom";
 import Settings from "./components/Settings";
 import Shop from "./components/Shop";
 import { Game } from "./game/engine";
@@ -17,18 +19,19 @@ const zero = () => 0;
 
 function Pause({ game }: { game: Game }) {
   const [settings, setSettings] = useState(false);
-  const item = "w-full -skew-x-12 px-6 py-3 text-left text-xl font-black uppercase italic transition hover:bg-white hover:text-black";
+  const item = "fz-tile w-full px-4 py-3 text-left text-lg font-bold uppercase tracking-wide";
   return (
-    <div className="absolute inset-0 z-40 flex overflow-y-auto bg-[#08090e]/85 p-5 text-white backdrop-blur-sm sm:p-10">
+    <div className="absolute inset-0 z-40 flex overflow-y-auto bg-black/85 p-5 text-white backdrop-blur-sm sm:p-10">
       <div className="m-auto flex w-full max-w-4xl flex-col gap-6 md:flex-row">
-        <div className="w-full shrink-0 space-y-1 md:w-64">
-          <h2 className="mb-3 text-4xl font-black uppercase italic">Пауза</h2>
-          <button className={`${item} bg-accent-500`} onClick={() => game.togglePause()}>Продолжить</button>
+        <div className="fz-in w-full shrink-0 space-y-1 md:w-64">
+          <h2 className="fz-title mb-3 border-b-4 border-white pb-1 text-4xl">Пауза</h2>
+          <button className={item} data-on="true" onClick={() => game.togglePause()}>Продолжить</button>
           <button className={item} onClick={() => setSettings(!settings)}>Настройки</button>
           <button className={item} onClick={() => game.toMenu()}>В меню</button>
+          <div className="pt-3 text-[11px] uppercase tracking-widest text-neutral-500">Esc · назад к игре</div>
         </div>
         {settings && (
-          <div className="min-w-0 flex-1 bg-[#10131c] p-4">
+          <div className="fz-panel min-w-0 flex-1 p-4">
             <Settings game={game} />
           </div>
         )}
@@ -60,7 +63,7 @@ export default function App() {
   const cine = !!game?.venues?.cine;
 
   return (
-    <div className="fixed inset-0 select-none overflow-hidden bg-[#0b0d12] font-sans">
+    <div className="fixed inset-0 select-none overflow-hidden bg-[#0d0d0d] font-sans">
       <div ref={host} className="absolute inset-0" />
       {(error || game?.error) && <div className="absolute inset-0 z-40 flex items-center justify-center p-6 text-center text-white">{error || game?.error}</div>}
 
@@ -70,9 +73,11 @@ export default function App() {
             <>
               <Phone game={game} />
               <LevelBadge game={game} />
+              <Radio game={game} />
               <Hud game={game} touch={touch} />
               <Chat game={game} touch={touch} />
               {game.shopOpen && <Shop game={game} />}
+              {game.trophyOpen && <TrophyRoom game={game} />}
               {game.dialog && game.mode === "play" && <Dialog game={game} />}
               {game.news && <NewsBroadcast game={game} />}
             </>

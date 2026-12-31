@@ -22,9 +22,9 @@ export default function Wordmark({ className = "" }: { className?: string }) {
           {LETTERS.map(([d, x], i) => <path key={i} d={d} transform={`translate(${x} 0)`} fillRule="evenodd" />)}
         </g>
         {/* разметка убегает из-за левого края сквозь всё слово */}
-        <path d="M-84 52.5H446" stroke="#e11d48" strokeWidth="5" strokeDasharray="30 13" />
+        <path d="M-84 52.5H446" stroke="#4a4a4a" strokeWidth="5" strokeDasharray="30 13" />
         {[0, 1, 2, 3, 4, 5, 6, 7].map((i) =>
-          [0, 1].map((j) => <rect key={`${i}-${j}`} x={i * 11 + 356} y={110 + j * 8} width="11" height="8" fill={(i + j) % 2 ? "#fff" : "#e11d48"} />),
+          [0, 1].map((j) => <rect key={`${i}-${j}`} x={i * 11 + 356} y={110 + j * 8} width="11" height="8" fill={(i + j) % 2 ? "#fff" : "#4a4a4a"} />),
         )}
         <path d="M0 114H346" stroke="#fff" strokeWidth="3" />
       </g>

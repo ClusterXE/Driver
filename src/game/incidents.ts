@@ -11,13 +11,13 @@ export type IncidentType = "jam" | "crash" | "pileup" | "works" | "spill" | "gey
 export type SurpriseType = "dog" | "ball" | "cash" | "ambulance" | "chase" | "tire" | "cart" | "moose" | "fireworks";
 
 const INFO: Record<IncidentType, { title: string; icon: string; crawl: number; cost: number }> = {
-  jam: { title: "Пробка", icon: "🚗", crawl: 2.6, cost: 90 },
-  crash: { title: "Авария на дороге", icon: "💥", crawl: 3, cost: 70 },
-  pileup: { title: "Массовая авария", icon: "🚒", crawl: 2.2, cost: 110 },
-  works: { title: "Ремонт полотна", icon: "🚧", crawl: 4.5, cost: 40 },
-  spill: { title: "Грузовик рассыпал апельсины", icon: "🍊", crawl: 4.5, cost: 40 },
-  geyser: { title: "Прорвало трубу", icon: "⛲", crawl: 5, cost: 40 },
-  herd: { title: "Коровы сбежали с ярмарки", icon: "🐄", crawl: 6, cost: 50 },
+  jam: { title: "Пробка", icon: "", crawl: 2.6, cost: 90 },
+  crash: { title: "Авария на дороге", icon: "", crawl: 3, cost: 70 },
+  pileup: { title: "Массовая авария", icon: "", crawl: 2.2, cost: 110 },
+  works: { title: "Ремонт полотна", icon: "", crawl: 4.5, cost: 40 },
+  spill: { title: "Грузовик рассыпал апельсины", icon: "", crawl: 4.5, cost: 40 },
+  geyser: { title: "Прорвало трубу", icon: "", crawl: 5, cost: 40 },
+  herd: { title: "Коровы сбежали с ярмарки", icon: "", crawl: 6, cost: 50 },
 };
 
 export interface Incident {
@@ -134,8 +134,8 @@ export class Incidents {
   private city: City;
   private traffic: Traffic;
   private nextId = 1;
-  private spawnT = 14;
-  private surpriseT = 18;
+  private spawnT = 45;
+  private surpriseT = 60;
   private time = 0;
 
   constructor(scene: THREE.Scene, city: City, traffic: Traffic) {
@@ -360,7 +360,7 @@ export class Incidents {
     this.animals = [];
     this.flyers.forEach((f) => this.group.remove(f.g));
     this.flyers = [];
-    this.spawnT = 14;
+    this.spawnT = 45;
   }
 
   /** Внезапный сюрприз перед игроком. Возвращает тип, если получилось */
@@ -431,8 +431,8 @@ export class Incidents {
     this.time = time;
     if (!this.calm) this.spawnT -= dt;
     if (this.spawnT <= 0) {
-      this.spawnT = rnd(8, 14) / this.intensity;
-      if (this.list.length < Math.round(4 + this.intensity * 2)) {
+      this.spawnT = rnd(32, 60) / this.intensity;
+      if (this.list.length < Math.round(1 + this.intensity)) {
         const rush: IncidentType[] = ["jam", "jam", "jam", "crash", "crash", "pileup"];
         const i = this.spawn(player, avoid, this.intensity > 1.2 && Math.random() < 0.7 ? pick(rush) : undefined);
         if (i) on.incident(i);
@@ -447,7 +447,7 @@ export class Incidents {
     this.surpriseT -= dt;
     if (!this.calm && this.surpriseT <= 0 && Math.abs(player.speed) > 4) {
       const s = this.surprise(player);
-      this.surpriseT = s ? rnd(18, 34) : 2;
+      this.surpriseT = s ? rnd(60, 115) : 2;
       if (s) on.surprise(s);
     }
 

@@ -27,29 +27,29 @@ export type EventType =
   | "marathon" | "filming" | "icecream" | "camp" | "yoga" | "carmeet" | "parade" | "dogshow" | "flashmob" | "fishing" | "magician" | "skaters" | "premiere" | "pillows" | "robbery";
 
 const INFO: Record<EventType, { title: string; icon: string; at: Anchor["kind"][] }> = {
-  festival: { title: "Фестиваль еды", icon: "🎪", at: ["plaza", "park", "promenade"] },
-  market: { title: "Фермерская ярмарка", icon: "🥕", at: ["plaza", "lot"] },
-  concert: { title: "Уличный концерт", icon: "🎸", at: ["plaza", "park", "promenade"] },
-  fire: { title: "Пожар", icon: "🔥", at: ["curb"] },
-  accident: { title: "ДТП", icon: "🚨", at: ["curb"] },
-  roadworks: { title: "Дорожные работы", icon: "🚧", at: ["curb"] },
-  wedding: { title: "Свадьба", icon: "💍", at: ["park", "promenade", "plaza"] },
-  rally: { title: "Митинг", icon: "📣", at: ["plaza", "lot"] },
-  marathon: { title: "Марафон", icon: "🏃", at: ["promenade"] },
-  filming: { title: "Киносъёмки", icon: "🎬", at: ["lot", "plaza", "forest", "promenade"] },
-  icecream: { title: "Фургон мороженого", icon: "🍦", at: ["park", "promenade"] },
-  camp: { title: "Туристы у костра", icon: "🏕️", at: ["forest", "park"] },
-  yoga: { title: "Йога на траве", icon: "🧘", at: ["park", "forest"] },
-  carmeet: { title: "Автовстреча", icon: "🏎️", at: ["lot"] },
-  parade: { title: "Карнавальное шествие", icon: "🎉", at: ["plaza", "park"] },
-  dogshow: { title: "Выставка собак", icon: "🐕", at: ["park", "forest"] },
-  flashmob: { title: "Флешмоб", icon: "💃", at: ["plaza", "lot", "park"] },
-  fishing: { title: "Соревнования рыбаков", icon: "🎣", at: ["promenade"] },
-  magician: { title: "Фокусник парит над площадью", icon: "🎩", at: ["plaza", "park", "lot"] },
-  skaters: { title: "Скейт-баттл", icon: "🛹", at: ["lot", "plaza", "promenade"] },
-  premiere: { title: "Кинопремьера", icon: "🌟", at: ["plaza", "lot"] },
-  pillows: { title: "Бой подушками", icon: "🪶", at: ["plaza", "park"] },
-  robbery: { title: "Ограбление!", icon: "🚔", at: ["curb"] },
+  festival: { title: "Фестиваль еды", icon: "", at: ["plaza", "park", "promenade"] },
+  market: { title: "Фермерская ярмарка", icon: "", at: ["plaza", "lot"] },
+  concert: { title: "Уличный концерт", icon: "", at: ["plaza", "park", "promenade"] },
+  fire: { title: "Пожар", icon: "", at: ["curb"] },
+  accident: { title: "ДТП", icon: "", at: ["curb"] },
+  roadworks: { title: "Дорожные работы", icon: "", at: ["curb"] },
+  wedding: { title: "Свадьба", icon: "", at: ["park", "promenade", "plaza"] },
+  rally: { title: "Митинг", icon: "", at: ["plaza", "lot"] },
+  marathon: { title: "Марафон", icon: "", at: ["promenade"] },
+  filming: { title: "Киносъёмки", icon: "", at: ["lot", "plaza", "forest", "promenade"] },
+  icecream: { title: "Фургон мороженого", icon: "", at: ["park", "promenade"] },
+  camp: { title: "Туристы у костра", icon: "", at: ["forest", "park"] },
+  yoga: { title: "Йога на траве", icon: "", at: ["park", "forest"] },
+  carmeet: { title: "Автовстреча", icon: "", at: ["lot"] },
+  parade: { title: "Карнавальное шествие", icon: "", at: ["plaza", "park"] },
+  dogshow: { title: "Выставка собак", icon: "", at: ["park", "forest"] },
+  flashmob: { title: "Флешмоб", icon: "", at: ["plaza", "lot", "park"] },
+  fishing: { title: "Соревнования рыбаков", icon: "", at: ["promenade"] },
+  magician: { title: "Фокусник парит над площадью", icon: "", at: ["plaza", "park", "lot"] },
+  skaters: { title: "Скейт-баттл", icon: "", at: ["lot", "plaza", "promenade"] },
+  premiere: { title: "Кинопремьера", icon: "", at: ["plaza", "lot"] },
+  pillows: { title: "Бой подушками", icon: "", at: ["plaza", "park"] },
+  robbery: { title: "Ограбление!", icon: "", at: ["curb"] },
 };
 
 const lamCache = new Map<number, THREE.MeshLambertMaterial>();
@@ -98,7 +98,7 @@ export class CityLife {
     this.crowd = crowd;
     scene.add(this.group);
     this.populate();
-    for (let k = 0; k < 17; k++) this.spawn(null);
+    for (let k = 0; k < 7; k++) this.spawn(null);
   }
 
   private populate() {
@@ -633,8 +633,8 @@ export class CityLife {
     }
     this.t -= dt;
     if (this.t <= 0) {
-      this.t = 9;
-      if (this.events.length < 18) {
+      this.t = 32;
+      if (this.events.length < 8) {
         const ev = this.spawn(player);
         if (ev) onNew(ev);
       }

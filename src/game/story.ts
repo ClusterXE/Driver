@@ -116,7 +116,7 @@ export class QuestStory {
     else this.meter = Math.min(100, this.meter + 30);
     for (let i = 0; i < 8; i++) g.stunts.puff(g.player.x + Math.cos(i) * 2, g.carY + 1, g.player.z + Math.sin(i) * 2);
     g.audio.play("zap");
-    g.toast(`${a.icon} ${a.line}`, "info");
+    g.toast(`${a.line}`, "info");
   }
 
   get guarded() {
@@ -161,7 +161,7 @@ export class QuestStory {
         g.addQuestTime(d.item.t);
         g.audio.play("cash");
         g.stunts.burst(it.x, height(it.x, it.z) + 2, it.z, 50);
-        g.toast(`${d.item.icon} ${d.item.name}: ${this.found} из ${d.item.count}${d.item.t ? ` · +${d.item.t} с` : ""}`, "good");
+        g.toast(`${d.item.name}: ${this.found} из ${d.item.count}${d.item.t ? ` · +${d.item.t} с` : ""}`, "good");
         if (this.found === d.item.count) {
           this.bonus += d.item.m * 2;
           this.say(d.item.all);

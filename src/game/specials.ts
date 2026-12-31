@@ -21,19 +21,19 @@ export interface SpecialDef {
 
 export const SPECIALS: Record<SpecialId, SpecialDef> = {
   ghosts: {
-    id: "ghosts", icon: "👻", title: "Охотники за привидениями", client: "Доктор Вениаминов", reward: 7500, xp: 180,
+    id: "ghosts", icon: "", title: "Охотники за привидениями", client: "Доктор Вениаминов", reward: 7500, xp: 180,
     call: ["Алло, такси?! Город захвачен. Наша машина растворилась в стене. Буквально.", "Мы поставим вам фазовый преобразователь: поедете сквозь дома. Мы стреляем, вы рулите!"],
   },
   aliens: {
-    id: "aliens", icon: "🛸", title: "Вторжение с орбиты", client: "Агент Ноль", reward: 6800, xp: 170,
+    id: "aliens", icon: "", title: "Вторжение с орбиты", client: "Агент Ноль", reward: 6800, xp: 170,
     call: ["Это не учения. Над городом тарелки, а мой вертолёт уже на орбите.", "Соберите восемь энергоячеек и доставьте меня под их корабль. Не попадайте под лучи!"],
   },
   dino: {
-    id: "dino", icon: "🦖", title: "Такси сквозь время", client: "Профессор Хронов", reward: 7000, xp: 170,
+    id: "dino", icon: "", title: "Такси сквозь время", client: "Профессор Хронов", reward: 7000, xp: 170,
     call: ["Молодой человек! Мне нужна ваша машина и 88 километров в час!", "Я поставил в багажник хроногенератор. Если там будет кто-то зубастый… просто газуйте."],
   },
   hero: {
-    id: "hero", icon: "📺", title: "Герой дня", client: "Диспетчер Зоя", reward: 8000, xp: 260,
+    id: "hero", icon: "", title: "Герой дня", client: "Диспетчер Зоя", reward: 8000, xp: 260,
     call: ["Всем машинам! Школьный автобус без тормозов летит по центру!", "Ты ближе всех. Обгони и держись рядом, пока водитель не сбросит ход. Потом пожар на соседней улице!"],
   },
 };
@@ -188,7 +188,7 @@ export class Special {
     this.objective = objective;
     this.time = time;
     this.game.audio.play("order");
-    this.game.toast(`${this.def.icon} ${objective}`, "info");
+    this.game.toast(`${objective}`, "info");
     this.game.resetRoute();
   }
 
@@ -608,7 +608,7 @@ export class Special {
     if (beamed && this.hitCd <= 0) {
       this.hitCd = 2;
       if (this.time !== null) this.time -= 4;
-      this.game.toast("🛸 Луч захватил машину! −4 с", "bad");
+      this.game.toast("Луч захватил машину! −4 с", "bad");
       this.game.chat.react("alien");
     }
     if (this.stage === 1) {
@@ -691,10 +691,10 @@ export class Special {
       this.shields--;
       this.game.audio.play("crash");
       this.game.audio.play("roar");
-      this.game.toast(`🦖 Укус! Прочности осталось: ${this.shields}`, "bad");
+      this.game.toast(`Укус! Прочности осталось: ${this.shields}`, "bad");
       if (this.shields <= 0) return this.fail("тираннозавр пообедал машиной");
     }
-    this.counter = `Хроночасы ${this.caught} из 5 · прочность ${"❤".repeat(this.shields)}`;
+    this.counter = `Хроночасы ${this.caught} из 5 · прочность ${"".repeat(this.shields)}`;
     this.progress = this.caught / 5;
     if (this.goal && this.dist(this.goal) < 6) {
       this.caught++;
@@ -769,7 +769,7 @@ export class Special {
   fail(reason: string) {
     if (this.over) return;
     this.over = true;
-    this.game.toast(`${this.def.icon} Провал: ${reason}`, "bad");
+    this.game.toast(`Провал: ${reason}`, "bad");
     this.game.finishSpecial(false);
   }
 

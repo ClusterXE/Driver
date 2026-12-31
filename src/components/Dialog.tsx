@@ -4,10 +4,10 @@ import type { Game } from "../game/engine";
 export default function Dialog({ game }: { game: Game }) {
   const d = game.dialog!;
   return (
-    <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#0b0d12]/60 p-3 text-white backdrop-blur-sm">
-      <div className="flex max-h-full w-full max-w-md flex-col overflow-hidden rounded-3xl bg-[#10131a] shadow-2xl ring-1 ring-white/10">
+    <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#0d0d0d]/60 p-3 text-white backdrop-blur-sm">
+      <div className="flex max-h-full w-full max-w-md flex-col overflow-hidden rounded-3xl bg-[#131313] shadow-2xl ring-1 ring-white/10">
         <header className="flex items-center gap-3 border-b border-white/10 px-4 py-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-accent-400 text-xl">{d.icon}</span>
+          <span className="h-10 w-1.5 bg-white" />
           <b className="text-sm">{d.title}</b>
         </header>
         <div className="flex min-h-0 flex-col gap-2 overflow-y-auto p-4 text-[13px] leading-snug">

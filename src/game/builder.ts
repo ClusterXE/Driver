@@ -1,8 +1,10 @@
 // Сборщик статической геометрии: всё склеивается в чанки, модели рисуются инстансами.
 import * as THREE from "three";
+import { onCarriageway } from "./map";
 import { NO_TEX, cityMaterial, cutoutDepth, isKay, model } from "./assets";
 
 const CHUNK = 96;
+const CLUTTER = /trash|dumpster|hydrant|mail|bench|bush|box_|picnic|flower|bike|birch|oak|pine|fence|wall/i;
 export type RGB = [number, number, number];
 
 const tmpColor = new THREE.Color();
@@ -95,6 +97,8 @@ export class Builder {
 
   /** Экземпляр модели. Для KayKit базовый масштаб 5, для CityVale 1 */
   place(name: string, x: number, y: number, z: number, rot = 0, scale = 1, sy = 1, tint = 0xffffff) {
+    // мусорки, скамейки и прочая мелочь не должны оказываться на дорогах
+    if (y < 7 && CLUTTER.test(name) && onCarriageway(x, z)) return;
     const base = isKay(name) ? 5 : 1;
     this.dummy.position.set(x, y, z);
     this.dummy.rotation.set(0, rot, 0);

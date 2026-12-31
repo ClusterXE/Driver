@@ -1,26 +1,83 @@
-// Уровень таксиста сверху по центру: число в круге с кольцом опыта.
+// Плашка уровня слева сверху. По клику раскрывается меню: бизнес, прокачка, сервис, трофеи.
+import { useState } from "react";
 import type { Game } from "../game/engine";
-import { levelInfo } from "../game/progress";
+import { MAX_LEVEL, levelInfo } from "../game/progress";
+import { RELICS } from "../game/relics";
+import type { VoiceMode } from "../game/tts";
+import { money } from "./ui";
+
+const VOICES: { id: VoiceMode; name: string }[] = [
+  { id: "system", name: "Голос системы" },
+  { id: "off", name: "Без озвучки" },
+];
+
+function Tile({ title, note, onClick, disabled, wide }: { title: string; note?: string; onClick: () => void; disabled?: boolean; wide?: boolean }) {
+  return (
+    <button disabled={disabled} onClick={(e) => { onClick(); e.currentTarget.blur(); }}
+      className={`fz-tile flex min-h-[46px] flex-col justify-end px-2.5 py-1.5 text-left ${wide ? "col-span-2" : ""}`}>
+      <span className="fz-title text-[13px]">{title}</span>
+      {note && <span className="text-[10px] leading-tight text-neutral-400">{note}</span>}
+    </button>
+  );
+}
 
 export default function LevelBadge({ game }: { game: Game }) {
+  const [open, setOpen] = useState(false);
   const info = levelInfo(game.save, game.rating);
-  const R = 19;
-  const L = 2 * Math.PI * R;
-  const chip = "w-[116px] truncate rounded-full bg-[#10131a]/90 px-2.5 py-0.5 text-[10px] font-semibold ring-1 ring-white/10";
+  const s = game.save;
+  const go = (fn: () => void) => () => { setOpen(false); fn(); game.emit(); };
   return (
-    <button onClick={(e) => { game.setTab("profile"); e.currentTarget.blur(); }} title="Подробнее об уровне"
-      className="absolute left-1/2 top-1 z-20 flex -translate-x-1/2 items-center text-white [@media(max-height:560px)]:origin-top [@media(max-height:560px)]:scale-75">
-      <span className={`${chip} -mr-2 pr-3 text-right`}>{info.title}</span>
-      <span className="relative z-10 flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#10131a] shadow-lg">
-        <svg viewBox="0 0 48 48" className="absolute inset-0 -rotate-90">
-          <circle cx="24" cy="24" r={R} fill="none" stroke="#ffffff1f" strokeWidth="4" />
-          <circle cx="24" cy="24" r={R} fill="none" stroke={info.blocked ? "#fb7185" : "#e11d48"} strokeWidth="4" strokeLinecap="round" strokeDasharray={`${L * info.progress} ${L}`} />
-        </svg>
-        <b className="text-lg tabular-nums leading-none">{info.level}</b>
-      </span>
-      <span className={`${chip} -ml-2 pl-3 text-left tabular-nums ${info.blocked ? "text-rose-300" : "text-slate-300"}`}>
-        {info.blocked ? `нужен ★ ${info.blocked}` : info.max ? "максимум" : `${info.xp}/${info.need} XP`}
-      </span>
-    </button>
+    <div className="absolute left-3 top-3 z-20 w-[262px] max-w-[calc(100vw-24px)] origin-top-left text-white [@media(max-height:560px)]:scale-[.78] max-[960px]:scale-[.72]">
+      <button onClick={(e) => { setOpen(!open); e.currentTarget.blur(); }} aria-expanded={open}
+        className="fz-panel flex w-full items-stretch gap-2.5 text-left hover:border-white/40">
+        <span className="flex w-14 shrink-0 flex-col items-center justify-center bg-white text-black">
+          <b className="text-2xl leading-none tabular-nums">{info.level}</b>
+          <span className="text-[9px] font-bold tracking-[.18em]">УР.</span>
+        </span>
+        <span className="min-w-0 flex-1 py-1.5">
+          <span className="fz-title block truncate text-[13px]">{info.title}</span>
+          <span className="block text-[15px] font-bold leading-tight tabular-nums">{money(s.money)}</span>
+          <span className="mt-1 block h-[3px] bg-white/15"><span className="block h-full bg-white" style={{ width: `${info.progress * 100}%` }} /></span>
+        </span>
+        <span className="flex w-8 items-center justify-center text-neutral-400">
+          <span className={`fz-chevron transition-transform duration-300 ${open ? "-rotate-45" : "rotate-[135deg]"}`} />
+        </span>
+      </button>
+
+      <div className="fz-unfold" data-open={open}>
+        <div>
+          <div className="fz-panel mt-1 !bg-[#0a0a0b] max-h-[calc(100vh-90px)] space-y-2 overflow-y-auto p-2">
+            <div className="flex justify-between text-[11px] text-neutral-400">
+              <span>{info.max ? "Максимальный уровень" : `${info.xp} / ${info.need} опыта`}</span>
+              <span>{info.blocked ? `нужен рейтинг ${info.blocked}` : `из ${MAX_LEVEL}`}</span>
+            </div>
+            <div className="flex justify-between text-[11px]">
+              <span>Рейтинг <b>{game.rating.toFixed(1)}</b> / 5</span>
+              <span>Пассивно <b>{money(info.income)}/ч</b></span>
+            </div>
+            <div className="fz-label">Империя</div>
+            <div className="grid grid-cols-2 gap-1">
+              <Tile wide title="Бизнес и прокачка" note="районы, контракты, водители (B)" onClick={go(() => game.setShop(true))} />
+              <Tile title="Комната трофеев" note={`${(s.relics ?? []).length} из ${RELICS.length}`} onClick={go(() => game.setTrophy(true))} />
+              <Tile title="Гараж" note={game.navGarage ? "отменить маршрут" : "проложить маршрут"} onClick={go(() => game.toggleGarageNav())} />
+            </div>
+            <div className="fz-label">Сервис</div>
+            <div className="grid grid-cols-2 gap-1">
+              <Tile title={`Топливо ${Math.round(s.fuel)}%`} note={`заправить · ${money(game.serviceCost("fuel"))}`} disabled={game.serviceCost("fuel") <= 0} onClick={() => { game.service("fuel"); game.emit(); }} />
+              <Tile title={`Кузов ${Math.round(s.health)}%`} note={`починить · ${money(game.serviceCost("repair"))}`} disabled={game.serviceCost("repair") <= 0} onClick={() => { game.service("repair"); game.emit(); }} />
+              <Tile title="Маршрут на АЗС" note={game.navStation ? "идёт, отменить" : undefined} onClick={go(() => game.toggleStationNav())} />
+              <Tile title="На крыши" note={game.navRoof ? "идёт, отменить" : "трамплин (G)"} onClick={go(() => game.toggleRoofNav())} />
+              {s.fuel <= 0 && <Tile wide title="Техпомощь" note="+25% топлива за 600 ₽" onClick={go(() => game.emergencyFuel())} />}
+            </div>
+            <div className="fz-label">Озвучка диалогов</div>
+            <div className="grid grid-cols-2 gap-1">
+              {VOICES.map((v) => (
+                <button key={v.id} data-on={game.voice.mode === v.id} onClick={(e) => { game.voice.setMode(v.id); game.voice.load(); game.emit(); e.currentTarget.blur(); }} className="fz-tile py-1 text-[11px] font-bold uppercase">{v.name}</button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
