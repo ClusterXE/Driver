@@ -108,7 +108,7 @@ export function QuestStrip({ game }: { game: Game }) {
       )}
       <button onClick={(e) => { q.use(); game.emit(); e.currentTarget.blur(); }} disabled={q.cooldown > 0}
         className={`w-full rounded-md px-2 py-1 font-bold uppercase italic ${q.cooldown > 0 ? "bg-white/[.05] text-slate-500" : "bg-accent-500 text-black"}`}>
-        {story.ability.name} {q.cooldown > 0 ? `· ${Math.ceil(q.cooldown)} с` : "· V"}
+        {story.ability.name} {q.cooldown > 0 ? `· ${Math.ceil(q.cooldown)} с` : <span className="kbd-hint">· V</span>}
       </button>
     </div>
   );

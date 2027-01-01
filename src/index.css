@@ -3,6 +3,7 @@
 @import "@fontsource/roboto-condensed/latin-400.css";
 @import "@fontsource/roboto-condensed/latin-700.css";
 @import "tailwindcss";
+@import "./mobile.css";
 
 /* Палитра только из чёрного и его тонов: все цветовые семейства Tailwind сведены к нейтральным */
 @theme {
@@ -165,12 +166,10 @@
   border: 1px solid rgba(255, 255, 255, 0.07);
   transition: background 0.14s, color 0.14s;
 }
-.fz-tile:hover:not(:disabled),
 .fz-tile[data-on="true"] {
   background: #fff;
   color: #000;
 }
-.fz-tile:hover:not(:disabled) *,
 .fz-tile[data-on="true"] * {
   color: #000;
 }
@@ -223,6 +222,13 @@
 
 /* Наведение на любую кнопку инвертирует и фон, и надписи: светлая плита — тёмный текст */
 @media (hover: hover) {
+  .fz-tile:hover:not(:disabled) {
+    background: #fff;
+    color: #000;
+  }
+  .fz-tile:hover:not(:disabled) * {
+    color: #000;
+  }
   button:not(:disabled):not([data-card]):hover {
     background: #fff !important;
     color: #000 !important;
@@ -264,3 +270,13 @@ body,
 *::-webkit-scrollbar {
   display: none;
 }
+
+/* прокрутка без полосы: затемнение у края показывает, что есть ещё */
+.scroll-y {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.scroll-y[data-down="true"] { mask-image: linear-gradient(#000 calc(100% - 28px), transparent); }
+.scroll-y[data-up="true"] { mask-image: linear-gradient(transparent, #000 28px); }
+.scroll-y[data-up="true"][data-down="true"] { mask-image: linear-gradient(transparent, #000 28px, #000 calc(100% - 28px), transparent); }

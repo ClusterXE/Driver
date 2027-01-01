@@ -1,4 +1,4 @@
-import { Fit } from "./Fit";
+import { Scroll } from "./Scroll";
 // Комната трофеев: 3D-стеллаж с находками. Клик по предмету — его история.
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
@@ -147,14 +147,14 @@ export default function TrophyRoom({ game }: { game: Game }) {
       <header className="flex items-center gap-4 border-b border-white/15 px-5 py-3">
         <h2 className="fz-title text-2xl">Комната трофеев</h2>
         <span className="bg-white px-2 text-lg font-bold tabular-nums text-black">{found.length} / {RELICS.length}</span>
-        <button onClick={() => game.setTrophy(false)} className="fz-tile ml-auto px-4 py-1.5 text-[12px] font-bold uppercase">Esc · Назад</button>
+        <button onClick={() => game.setTrophy(false)} className="fz-tile ml-auto px-4 py-1.5 text-[12px] font-bold uppercase"><span className="kbd-hint">Esc · </span>Назад</button>
       </header>
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <div className="min-h-0 flex-1">
           <Room found={found} selected={selected} onSelect={setSelected} />
         </div>
         <aside className="h-[42%] shrink-0 border-t border-white/15 md:h-auto md:w-[340px] md:border-l md:border-t-0">
-          <Fit className="h-full">
+          <Scroll className="h-full">
           <div className="p-5">
           <div className="fz-label">Находка {selected + 1} из {RELICS.length}</div>
           <div className="fz-title mt-1 text-3xl">{have ? def.title : "Не найдено"}</div>
@@ -163,7 +163,7 @@ export default function TrophyRoom({ game }: { game: Game }) {
             {have ? def.story : "Здесь пока пусто. Отыщите белый луч, уходящий в небо, — под ним лежит этот предмет. Подсказка с местом указана выше."}
           </p>
           </div>
-          </Fit>
+          </Scroll>
         </aside>
       </div>
     </div>

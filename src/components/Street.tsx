@@ -51,7 +51,7 @@ export function StreetDock({ game, touch }: { game: Game; touch: boolean }) {
   const shop = r.shop && WORKSHOPS.find((w) => w.id === r.shop);
   const why = race ? r.blocked(race) : null;
   return (
-    <div className={`pointer-events-none absolute left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-1 [&>*]:pointer-events-auto max-[900px]:origin-bottom max-[900px]:scale-[.82] [@media(max-height:560px)]:origin-bottom [@media(max-height:560px)]:scale-[.72] ${touch ? "bottom-40" : game.control === "turns" ? "bottom-32 max-md:bottom-44" : "bottom-16"}`}>
+    <div data-ui="dock" className={`pointer-events-none absolute left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-1 [&>*]:pointer-events-auto max-[900px]:origin-bottom max-[900px]:scale-[.82] [@media(max-height:560px)]:origin-bottom [@media(max-height:560px)]:scale-[.72] ${touch ? "bottom-40" : game.control === "turns" ? "bottom-32 max-md:bottom-44" : "bottom-16"}`}>
       {!game.ride && race ? (
         <Plaque kicker={race.kind === "street" ? "Ночной стрит" : race.kind === "rally" ? "Ралли" : "Дуэль"} title={race.title}>
           <div className="flex justify-between text-[11px] text-neutral-300"><span>{race.note}</span><span>приз {money(race.prize)}</span></div>
@@ -90,7 +90,7 @@ export function RaceHud({ game }: { game: Game }) {
   return (
     <>
       {st && (
-        <div className="absolute left-1/2 top-16 z-20 flex w-[300px] max-w-[calc(100vw-16px)] -translate-x-1/2 flex-col items-center gap-1 text-white">
+        <div data-ui="race" className="absolute left-1/2 top-16 z-20 flex w-[300px] max-w-[calc(100vw-16px)] -translate-x-1/2 flex-col items-center gap-1 text-white">
           <div className="fz-panel w-full px-3 py-1.5">
             <div className="flex items-baseline justify-between">
               <span className="fz-title text-[13px]">{st.def.title}</span>

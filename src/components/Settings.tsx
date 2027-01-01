@@ -1,11 +1,12 @@
 // Настройки: управление, звук, озвучка, графика, камера и клавиши.
 import type { ReactNode } from "react";
 import type { Game } from "../game/engine";
+import { useLayout } from "../hooks/useDevice";
 
 const KEYS = [
   ["WASD / стрелки", "езда"],
   ["Пробел", "ручник и дрифт"],
-  ["F", "дрифт: дым и визг шин"],
+  ["F + поворот", "дрифт на ходу"],
   ["P", "свернуть телефон"],
   ["H", "сигнал"],
   ["Shift", "нитро"],
@@ -23,11 +24,21 @@ const KEYS = [
   ["Esc", "пауза"],
 ];
 
+const TOUCH_KEYS = [
+  ["◀ ▶", "руль (палец можно перекатывать)"],
+  ["Газ · Тормоз", "езда, тормоз — задний ход"],
+  ["Дрифт", "поверните руль на ходу и жмите"],
+  ["Ручник · Нитро", "удерживать"],
+  ["Сигнал · Камера", "гудок и масштаб"],
+  ["Телефон", "заказы, события, улица"],
+  ["Плашка уровня", "бизнес, гараж, сервис"],
+];
+
 function Row({ name, children }: { name: string; children: ReactNode }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 py-2.5">
       <span className="text-[13px] font-bold uppercase italic">{name}</span>
-      <div className="flex min-w-[200px] gap-1">{children}</div>
+      <div className="flex min-w-[200px] flex-1 justify-end gap-1 sm:flex-none">{children}</div>
     </div>
   );
 }
@@ -44,6 +55,7 @@ function Seg<T extends string | number | boolean>({ value, options, onPick }: { 
 }
 
 export default function Settings({ game }: { game: Game }) {
+  const keys = useLayout() === "pc" ? KEYS : TOUCH_KEYS;
   const s = game.settings;
   return (
     <div className="grid gap-x-10 lg:grid-cols-2">
@@ -59,7 +71,7 @@ export default function Settings({ game }: { game: Game }) {
         <Row name="Ответы"><Seg value={game.chat.auto} options={[[false, "Сам"], [true, "Авто"]]} onPick={(v) => { game.chat.setAuto(v); game.emit(); }} /></Row>
       </div>
       <dl className="mt-3 grid grid-cols-2 content-start gap-x-4 gap-y-1.5 text-[13px] lg:mt-0">
-        {KEYS.map(([k, v]) => (
+        {keys.map(([k, v]) => (
           <div key={k} className="flex items-center gap-2">
             <dt className="rounded bg-white/10 px-1.5 py-0.5 text-[12px] font-bold">{k}</dt>
             <dd className="text-slate-300">{v}</dd>

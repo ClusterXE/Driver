@@ -7,7 +7,7 @@ import { mountPreview } from "../game/preview";
 import { tierLevel } from "../game/progress";
 import { CONTRACTS, DISTRICTS, contractReward } from "../game/tycoon";
 import { Btn, money } from "./ui";
-import { Paged } from "./Fit";
+import { Scroll } from "./Scroll";
 
 function Preview({ kind, level = 1 }: { kind: string; level?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -164,7 +164,9 @@ export default function Shop({ game }: { game: Game }) {
           {s.promo > 0 ? <b className="text-emerald-300">Акция: ещё {Math.ceil(s.promo / 60)} ч</b> : <Btn disabled={s.money < promo} onClick={() => game.startPromo()}>Акция за {money(promo)}</Btn>}
         </div>
       </div>
-      <Paged className="flex-1 px-4 pb-3 sm:px-8" minW={270} itemH={350} items={cards} resetKey={page + filter} />
+      <Scroll className="min-h-0 flex-1 px-4 pb-3 sm:px-8" resetKey={page + filter}>
+        <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 270px), 1fr))" }}>{cards}</div>
+      </Scroll>
     </div>
   );
 }

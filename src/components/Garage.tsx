@@ -1,4 +1,4 @@
-import { Fit } from "./Fit";
+import { Scroll } from "./Scroll";
 // Гараж-шоурум: подиум, вращение мышью, камеры, фоны, настройка шасси, мастерская и мастерство.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
@@ -328,7 +328,7 @@ export default function Garage({ game }: { game: Game }) {
         </div>
 
         <aside className="h-[42vh] w-full shrink-0 bg-[#161616] md:h-auto md:w-[340px]">
-          <Fit className="h-full">
+          <Scroll className="h-full">
           <div className="flex flex-1 flex-col gap-2 p-3">
           {tab === "cars" && (
             <>
@@ -456,7 +456,7 @@ export default function Garage({ game }: { game: Game }) {
             );
           })}
           </div>
-          </Fit>
+          </Scroll>
         </aside>
       </div>
 

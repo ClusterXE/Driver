@@ -1,5 +1,5 @@
 // Плашка уровня слева сверху. По клику раскрывается меню: бизнес, прокачка, сервис, трофеи.
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Game } from "../game/engine";
 import { MAX_LEVEL, levelInfo } from "../game/progress";
 import { RELICS } from "../game/relics";
@@ -7,14 +7,14 @@ import type { VoiceMode } from "../game/tts";
 import { money } from "./ui";
 import { reputation } from "../game/karma";
 import { raceLevel } from "../game/racing";
-import { Fit } from "./Fit";
+import { Scroll } from "./Scroll";
 
 const VOICES: { id: VoiceMode; name: string }[] = [
   { id: "system", name: "Голос системы" },
   { id: "off", name: "Без озвучки" },
 ];
 
-function Tile({ title, note, onClick, disabled, wide }: { title: string; note?: string; onClick: () => void; disabled?: boolean; wide?: boolean }) {
+function Tile({ title, note, onClick, disabled, wide }: { title: string; note?: ReactNode; onClick: () => void; disabled?: boolean; wide?: boolean }) {
   return (
     <button disabled={disabled} onClick={(e) => { onClick(); e.currentTarget.blur(); }}
       className={`fz-tile flex min-h-[46px] flex-col justify-end px-2.5 py-1.5 text-left ${wide ? "col-span-2" : ""}`}>
@@ -30,10 +30,10 @@ export default function LevelBadge({ game }: { game: Game }) {
   const s = game.save;
   const go = (fn: () => void) => () => { setOpen(false); fn(); game.emit(); };
   return (
-    <div className="absolute left-3 top-3 z-20 w-[262px] max-w-[calc(100vw-24px)] origin-top-left text-white [@media(max-height:560px)]:scale-[.78] max-[960px]:scale-[.72]">
+    <div data-ui="badge" data-open={open} className="absolute left-3 top-3 z-20 w-[262px] max-w-[calc(100vw-24px)] origin-top-left text-white [@media(max-height:560px)]:scale-[.78] max-[960px]:scale-[.72]">
       <button onClick={(e) => { setOpen(!open); e.currentTarget.blur(); }} aria-expanded={open}
         className="fz-panel flex w-full items-stretch gap-2.5 text-left hover:border-white/40">
-        <span className="flex w-14 shrink-0 flex-col items-center justify-center bg-white text-black">
+        <span className="badge-level flex w-14 shrink-0 flex-col items-center justify-center bg-white text-black">
           <b className="text-2xl leading-none tabular-nums">{info.level}</b>
           <span className="text-[9px] font-bold tracking-[.18em]">УР.</span>
         </span>
@@ -49,7 +49,7 @@ export default function LevelBadge({ game }: { game: Game }) {
 
       <div className="fz-unfold" data-open={open}>
         <div>
-          <Fit auto className="mt-1 max-h-[calc(100vh-90px)]">
+          <Scroll className="mt-1 max-h-[calc(100vh-90px)]">
           <div className="fz-panel !bg-[#0a0a0b] space-y-1.5 p-2">
             <div className="flex justify-between text-[11px] text-neutral-400">
               <span>{info.max ? "Максимальный уровень" : `${info.xp} / ${info.need} опыта`}</span>
@@ -76,7 +76,7 @@ export default function LevelBadge({ game }: { game: Game }) {
             })()}
             <div className="fz-label">Империя</div>
             <div className="grid grid-cols-2 gap-1">
-              <Tile wide title="Бизнес и прокачка" note="районы, контракты, водители (B)" onClick={go(() => game.setShop(true))} />
+              <Tile wide title="Бизнес и прокачка" note={<>районы, контракты, водители<span className="kbd-hint"> (B)</span></>} onClick={go(() => game.setShop(true))} />
               <Tile title="Комната трофеев" note={`${(s.relics ?? []).length} из ${RELICS.length}`} onClick={go(() => game.setTrophy(true))} />
               <Tile title="Гараж" note={game.navGarage ? "отменить маршрут" : "проложить маршрут"} onClick={go(() => game.toggleGarageNav())} />
             </div>
@@ -85,7 +85,7 @@ export default function LevelBadge({ game }: { game: Game }) {
               <Tile title={`Топливо ${Math.round(s.fuel)}%`} note={`заправить · ${money(game.serviceCost("fuel"))}`} disabled={game.serviceCost("fuel") <= 0} onClick={() => { game.service("fuel"); game.emit(); }} />
               <Tile title={`Кузов ${Math.round(s.health)}%`} note={`починить · ${money(game.serviceCost("repair"))}`} disabled={game.serviceCost("repair") <= 0} onClick={() => { game.service("repair"); game.emit(); }} />
               <Tile title="Маршрут на АЗС" note={game.navStation ? "идёт, отменить" : undefined} onClick={go(() => game.toggleStationNav())} />
-              <Tile title="На крыши" note={game.navRoof ? "идёт, отменить" : "трамплин (G)"} onClick={go(() => game.toggleRoofNav())} />
+              <Tile title="На крыши" note={game.navRoof ? "идёт, отменить" : "трамплин"} onClick={go(() => game.toggleRoofNav())} />
               {s.fuel <= 0 && <Tile wide title="Техпомощь" note="+25% топлива за 600 ₽" onClick={go(() => game.emergencyFuel())} />}
             </div>
             <div className="fz-label">Озвучка диалогов</div>
@@ -95,7 +95,7 @@ export default function LevelBadge({ game }: { game: Game }) {
               ))}
             </div>
           </div>
-          </Fit>
+          </Scroll>
         </div>
       </div>
     </div>

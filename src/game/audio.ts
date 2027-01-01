@@ -36,6 +36,9 @@ export class GameAudio {
   /** вторая дорожка из того же набора: сцена уличного концерта и гонки */
   private stage = typeof Audio !== "undefined" ? new Audio() : null;
   private stageLevel = 0;
+  private stageOn = false;
+  private stageSkipped = false;
+  private hidden = false;
   private before: { station: number; track: number; playing: boolean } | null = null;
 
   station = 0;
@@ -65,25 +68,60 @@ export class GameAudio {
 
   private mix() {
     const base = this.volume * (this.ducked ? 0.25 : 1);
-    if (this.player) this.player.volume = base * (1 - this.stageLevel * 0.85);
-    if (this.stage) this.stage.volume = Math.min(1, base * this.stageLevel);
+    if (this.player) this.player.volume = Math.min(1, base);
+    if (this.stage) this.stage.volume = Math.min(1, base * (0.35 + this.stageLevel * 0.65));
   }
 
-  /** живая музыка рядом: чем ближе сцена, тем громче (треки только из набора игры) */
+  /**
+   * Живая музыка рядом. Правило одно: в каждый момент звучит только одна дорожка —
+   * пока слышно сцену, радио стоит на паузе и потом продолжает с того же места.
+   */
   setStage(level: number) {
     const k = this.before ? 0 : Math.max(0, Math.min(1, level));
-    if (Math.abs(k - this.stageLevel) < 0.02 && !(k === 0 && this.stageLevel > 0)) return;
-    this.stageLevel = k;
+    if (k < 0.08) this.stageSkipped = false;
+    // гистерезис, чтобы на границе слышимости дорожки не мигали
+    const on = !this.stageSkipped && (this.stageOn ? k > 0.08 : k > 0.22);
+    this.stageLevel = on ? k : 0;
+    if (on !== this.stageOn) {
+      this.stageOn = on;
+      this.sync();
+    } else if (on) this.mix();
+  }
+
+  /** привести обе дорожки в соответствие состоянию */
+  private sync() {
+    const files = STATIONS[this.station]?.files;
     if (this.stage) {
-      if (k > 0 && this.stage.paused) {
+      if (this.stageOn && !this.hidden) {
         const t = TRACKS.find((q) => q.name === "Pineapple Under The Sea") ?? TRACKS[0];
         if (!this.stage.getAttribute("src")) this.stage.src = t.url;
         this.stage.loop = true;
         this.stage.muted = this.muted;
+        this.player?.pause();
         void this.stage.play().catch(() => {});
-      } else if (k === 0) this.stage.pause();
+      } else this.stage.pause();
+    }
+    if (this.player) {
+      if (this.playing && files && !this.stageOn && !this.hidden) {
+        if (!this.player.getAttribute("src")) this.player.src = files[this.track].url;
+        this.player.muted = this.muted;
+        void this.player.play().catch(() => {});
+      } else this.player.pause();
     }
     this.mix();
+  }
+
+  /** вкладка свёрнута — всё замолкает */
+  suspend() {
+    this.hidden = true;
+    this.sync();
+    void this.ctx?.suspend().catch(() => {});
+  }
+
+  resume() {
+    this.hidden = false;
+    void this.ctx?.resume().catch(() => {});
+    this.sync();
   }
 
   /** гоночная подборка: тот же набор, бодрее темп; после финиша радио возвращается */
@@ -225,15 +263,14 @@ export class GameAudio {
     this.apply();
   }
 
+  /** действие с радио: выбор игрока важнее уличной сцены */
   private apply() {
-    if (!this.player) return;
-    const files = STATIONS[this.station]?.files;
-    if (this.playing && files) {
-      if (!this.player.getAttribute("src")) this.player.src = files[this.track].url;
-      this.mix();
-      this.player.muted = this.muted;
-      void this.player.play().catch(() => {});
-    } else this.player.pause();
+    if (this.stageOn) {
+      this.stageSkipped = true;
+      this.stageOn = false;
+      this.stageLevel = 0;
+    }
+    this.sync();
   }
 
   private tone(freq: number, t: number, dur: number, type: OscillatorType, vol: number, dest: AudioNode, cutoff = 4000, attack = 0.01) {

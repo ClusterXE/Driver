@@ -1,0 +1,212 @@
+/* Мобильная раскладка. Классы .m.port / .m.land ставит App; на компьютере ничего из этого не действует. */
+.m {
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.m .scroll-y { touch-action: pan-y; }
+.m .kbd-hint { display: none; }
+
+.pad {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(8, 8, 9, 0.68);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  touch-action: none;
+  user-select: none;
+}
+.pad-small { width: 54px; height: 46px; font-size: 10px; }
+.pad-big { width: 68px; height: 68px; }
+.pad-gas { width: 72px; height: 80px; }
+.pad-drift { border-color: #fff; }
+.pad-on, .pad:active { background: #fff; color: #000; }
+
+/* общее для обеих ориентаций. Слой base: его !important сильнее !important из utilities */
+@layer base {
+.m [data-ui="badge"] { left: calc(6px + var(--sal)) !important; top: calc(6px + var(--sat)) !important; width: 150px !important; scale: 1 !important; }
+.m [data-ui="badge"][data-open="true"] { width: min(300px, calc(100vw - 12px)) !important; z-index: 36 !important; }
+.m [data-ui="badge"] .badge-level { width: 38px !important; }
+.m [data-ui="badge"] .fz-unfold .scroll-y { max-height: calc(100dvh - 64px - var(--sat) - var(--sab)) !important; }
+.m [data-ui="top"] { right: calc(6px + var(--sar)) !important; top: calc(6px + var(--sat)) !important; scale: 1 !important; flex-direction: row !important; gap: 4px !important; }
+.m [data-ui="top"] button { min-height: 44px !important; }
+.m [data-ui="top"] .top-found { display: none !important; }
+.m [data-ui="top"] > div > button { min-width: 52px !important; }
+.m [data-ui="phone"] { scale: 1 !important; }
+.m [data-ui="phone"] button { min-height: 36px !important; min-width: 36px !important; }
+.m [data-ui="phone"] header { height: 36px !important; }
+.m [data-ui="toasts"] { pointer-events: none !important; z-index: 25 !important; }
+.m [data-ui="toasts"] > * { font-size: 11px !important; max-width: 100% !important; }
+.m [data-ui="side"] > * { width: 100% !important; }
+.m [data-ui="nav"] { left: calc(6px + var(--sal)) !important; width: 148px !important; height: 118px !important; }
+.m [data-ui="dash"] { right: calc(6px + var(--sar)) !important; width: 132px !important; }
+.m [data-ui="steer"] { left: calc(8px + var(--sal)) !important; bottom: calc(10px + var(--sab)) !important; }
+.m [data-ui="pedals"] { right: calc(8px + var(--sar)) !important; bottom: calc(10px + var(--sab)) !important; }
+.m [data-ui="extra"] { left: calc(8px + var(--sal)) !important; bottom: calc(84px + var(--sab)) !important; }
+.m [data-ui="turnpad"] { bottom: calc(8px + var(--sab)) !important; }
+.m.turns [data-ui="extra"] { bottom: calc(66px + var(--sab)) !important; }
+.m [data-ui="chat"] { scale: 1 !important; }
+.m [data-ui="chat"] button { min-height: 36px !important; min-width: 36px !important; }
+.m [data-ui="dock"] { scale: 1 !important; z-index: 27 !important; }
+.m [data-ui="dock"] .fz-panel { max-width: min(340px, calc(100vw - 16px)) !important; }
+.m [data-ui="dock"] button { min-height: 40px !important; }
+.m [data-ui="school"] { pointer-events: none !important; }
+.m [data-ui="school"] button { pointer-events: auto !important; }
+
+/* ---------- вертикально ---------- */
+.m.port [data-ui="phone"] { top: calc(60px + var(--sat)) !important; width: min(360px, calc(100vw - 12px)) !important; }
+.m.port .phone-screen { height: 178px !important; }
+.m.port [data-ui="nav"] { top: calc(250px + var(--sat)) !important; }
+.m.port [data-ui="dash"] { top: calc(250px + var(--sat)) !important; }
+.m.port [data-ui="school"] { left: 6px !important; right: 6px !important; top: calc(390px + var(--sat)) !important; width: auto !important; }
+.m.port [data-ui="toasts"] { left: calc(160px + var(--sal)) !important; right: 144px !important; top: calc(244px + var(--sat)) !important; max-width: none !important; }
+.m.port [data-ui="side"] { right: 6px !important; left: auto !important; top: calc(390px + var(--sat)) !important; width: 170px !important; }
+.m.port.school-on [data-ui="side"] { top: calc(492px + var(--sat)) !important; }
+.m.port [data-ui="chat"] { left: 6px !important; right: 6px !important; width: auto !important; max-width: none !important; bottom: calc(162px + var(--sab)) !important; }
+.m.port [data-ui="dock"] { bottom: calc(166px + var(--sab)) !important; }
+.m.port [data-ui="race"] { top: calc(390px + var(--sat)) !important; }
+/* на узком экране подсказки встают под навигатор */
+@media (max-width: 459px) {
+  .m.port [data-ui="toasts"] { left: 6px !important; right: auto !important; width: 230px !important; top: calc(390px + var(--sat)) !important; }
+  .m.port.school-on [data-ui="toasts"] { top: calc(492px + var(--sat)) !important; }
+}
+
+/* ---------- горизонтально ---------- */
+.m.land [data-ui="phone"] { top: calc(6px + var(--sat)) !important; width: min(340px, calc(100vw - 332px)) !important; }
+.m.land [data-ui="nav"] { top: calc(62px + var(--sat)) !important; }
+.m.land [data-ui="dash"] { top: calc(62px + var(--sat)) !important; }
+.m.land [data-ui="toasts"] { left: calc(6px + var(--sal)) !important; top: calc(184px + var(--sat)) !important; width: 150px !important; }
+.m.land [data-ui="side"] { right: calc(6px + var(--sar)) !important; top: calc(188px + var(--sat)) !important; width: 132px !important; font-size: 10px !important; }
+.m.land [data-ui="chat"],
+.m.land [data-ui="school"] { left: calc(162px + var(--sal)) !important; right: calc(232px + var(--sar)) !important; width: auto !important; max-width: 400px !important; margin: 0 auto !important; }
+.m.land [data-ui="chat"] { bottom: calc(6px + var(--sab)) !important; }
+.m.land [data-ui="school"] { top: calc(190px + var(--sat)) !important; }
+.m.land [data-ui="dock"] { bottom: calc(6px + var(--sab)) !important; max-height: calc(100dvh - 12px) !important; }
+.m.land [data-ui="race"] { top: calc(176px + var(--sat)) !important; }
+
+/* горизонтально на узком телефоне: кнопки чуть меньше */
+@media (max-width: 700px) {
+  .m.land .pad-big { width: 60px !important; height: 60px !important; }
+  .m.land .pad-gas { width: 64px !important; height: 70px !important; }
+  .m.land .pad-small { width: 46px !important; height: 42px !important; }
+  .m.land [data-ui="extra"] { bottom: calc(76px + var(--sab)) !important; }
+}
+
+/* урок вождения важнее болтовни пассажира: чат не спорит с карточкой урока за место */
+.m.school-on [data-ui="chat"] { display: none !important; }
+/* лавка и старт гонки: своя прокрутка, чтобы не накрывать приборы */
+.m [data-ui="dock"] { overflow-y: auto !important; pointer-events: auto !important; touch-action: pan-y !important; overscroll-behavior: contain !important; }
+.m [data-ui="dock"] > * { flex-shrink: 0 !important; }
+.m.port [data-ui="dock"] { bottom: calc(136px + var(--sab)) !important; max-height: max(126px, calc(100dvh - 520px)) !important; }
+.m.land [data-ui="dock"] { max-height: calc(100dvh - 196px - var(--sat)) !important; }
+@media (max-width: 700px) {
+  .m.land [data-ui="dock"] { left: calc(50% - 32px) !important; width: 262px !important; }
+  .m.land [data-ui="dock"] .fz-panel { width: 262px !important; }
+}
+/* горизонтально места под подсказки мало: только свежая */
+.m.land [data-ui="toasts"] > :not(:last-child) { display: none !important; }
+.m [data-ui="chat"] { display: flex !important; flex-direction: column-reverse !important; overflow-y: auto !important; touch-action: pan-y !important; overscroll-behavior: contain !important; }
+.m [data-ui="chat"] > * { flex-shrink: 0 !important; }
+.m.port [data-ui="chat"] { bottom: calc(146px + var(--sab)) !important; max-height: max(96px, calc(100dvh - 536px - var(--sat) - var(--sab))) !important; }
+.m.land [data-ui="chat"] { max-height: calc(100dvh - 196px - var(--sat)) !important; }
+/* открыта лавка или столб челленджа — это главное, чат ждёт */
+.m:has([data-ui="dock"] .fz-panel) [data-ui="chat"], .m:has([data-ui="challenge"]) [data-ui="chat"] { display: none !important; }
+
+.m [data-ui="challenge"] { overflow-y: auto !important; touch-action: pan-y !important; padding: 8px !important; z-index: 30 !important; }
+.m [data-ui="challenge"] button { min-height: 36px !important; }
+.m.port [data-ui="challenge"], .m.port [data-ui="dock"] { bottom: calc(146px + var(--sab)) !important; max-height: max(110px, calc(100dvh - 530px)) !important; }
+.m.land [data-ui="challenge"] { top: calc(190px + var(--sat)) !important; bottom: auto !important; max-height: calc(100dvh - 196px - var(--sat)) !important; width: 270px !important; left: calc(50% - 32px) !important; }
+
+/* в гонке телефон убран — приборы заезда встают на его место */
+.m.port [data-ui="race"] { top: calc(60px + var(--sat)) !important; }
+.m.land [data-ui="race"] { top: calc(6px + var(--sat)) !important; width: min(300px, calc(100vw - 332px)) !important; }
+.m [data-ui="race"] button { min-height: 36px !important; }
+
+.m.port.school-on [data-ui="toasts"] { top: auto !important; bottom: calc(146px + var(--sab)) !important; }
+.m.port.school-on [data-ui="toasts"] > :not(:last-child) { display: none !important; }
+.m.land [data-ui="toasts"] { top: calc(182px + var(--sat)) !important; }
+.m.land [data-ui="toasts"] > * { font-size: 10px !important; line-height: 1.25 !important; padding-top: 3px !important; padding-bottom: 3px !important; }
+@media (max-width: 459px) {
+  .m.port [data-ui="toasts"] { width: calc(100vw - 188px) !important; }
+  .m.port.school-on [data-ui="toasts"] { width: 170px !important; }
+}
+@media (max-height: 700px) {
+  .m.port:has([data-ui="dock"] .fz-panel) [data-ui="toasts"], .m.port:has([data-ui="challenge"]) [data-ui="toasts"] { display: none !important; }
+}
+@media (max-width: 700px) {
+}
+/* низкий вертикальный экран (≈360×640): по одной подсказке, компактная карточка урока */
+@media (max-height: 700px) {
+  .m.port [data-ui="toasts"] > :not(:last-child) { display: none !important; }
+  .m.port.school-on [data-ui="toasts"], .m.port:has([data-ui="chat"]) [data-ui="toasts"] { display: none !important; }
+  .m.port [data-ui="school"] > div { font-size: 11px !important; line-height: 1.25 !important; margin-top: 2px !important; }
+  .m.port:has([data-ui="side"] .fz-panel) [data-ui="chat"] { max-height: 38px !important; }
+  /* у столба челленджа карточка выбора временно занимает место телефона */
+  .m.port:has([data-ui="challenge"]) [data-ui="phone"] { display: none !important; }
+  .m.port [data-ui="challenge"] { top: calc(60px + var(--sat)) !important; bottom: auto !important; max-height: 240px !important; }
+  .m.port:has([data-ui="challenge"]) [data-ui="nav"], .m.port:has([data-ui="challenge"]) [data-ui="dash"] { top: calc(306px + var(--sat)) !important; }
+}
+@media (max-width: 700px) {
+  .m.land [data-ui="toasts"] { width: 142px !important; }
+}
+.m.port:has([data-ui="race"]) [data-ui="nav"], .m.port:has([data-ui="race"]) [data-ui="dash"] { top: calc(264px + var(--sat)) !important; }
+.m.land [data-ui="side"] { left: calc(50% - 142px) !important; right: auto !important; width: 220px !important; top: calc(190px + var(--sat)) !important; }
+.m.land:has([data-ui="side"] .fz-panel) [data-ui="chat"] { max-height: max(40px, calc(100dvh - 266px - var(--sat))) !important; }
+}
+
+/* ---------- меню ---------- */
+.menu-logo { width: 298px; max-width: 70vw; }
+.intro-logo svg { aspect-ratio: 590 / 140; }
+.menu-fade { transition: opacity 0.5s ease, transform 0.5s ease; }
+@media (max-width: 640px) { .menu-logo { width: 220px; } }
+@media (max-height: 500px) {
+  .menu-logo { width: 176px; }
+  .menu-head { padding-top: 8px; column-gap: 12px; align-items: center; }
+  .menu-start { min-height: 120px !important; }
+}
+
+/* ---------- кнопка магазина: фиолетово-розово-синяя обводка бежит по кругу ---------- */
+@property --shop-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+.shop-tab { position: relative; isolation: isolate; background: rgba(20, 16, 30, 0.6); }
+.shop-tab::before,
+.shop-tab::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: conic-gradient(from var(--shop-angle), #4c1d95, #8b5cf6, #c4b5fd, #db2777, #f472b6, #9d174d, #1d4ed8, #60a5fa, #1e3a8a, #4c1d95);
+  animation: shop-spin 7s linear infinite paused;
+}
+.shop-tab::before {
+  padding: 2px;
+  opacity: 0.22;
+  transition: opacity 0.5s;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+.shop-tab::after { z-index: -1; opacity: 0; filter: blur(9px); transition: opacity 0.5s; }
+.shop-tab:focus-visible::before,
+.shop-tab:active::before,
+.shop-tab[data-on="true"]::before { opacity: 0.85; animation-play-state: running; }
+@media (hover: hover) {
+  .shop-tab:hover::before { opacity: 1; animation: shop-spin 7s linear infinite, shop-shimmer 2.8s ease-in-out infinite; }
+  .shop-tab:hover::after { opacity: 0.45; animation-play-state: running; }
+}
+@keyframes shop-spin { to { --shop-angle: 360deg; } }
+@keyframes shop-shimmer { 50% { filter: brightness(1.45) saturate(1.25); } }

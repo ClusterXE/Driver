@@ -1,24 +1,19 @@
-import { Fit } from "./Fit";
-// Стартовый экран: вкладки «Играть», «Настройки», «Об игре» и витрина будущего магазина.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Scroll } from "./Scroll";
+// Стартовый экран: заставка и вкладки «Играть», «Настройки», «Об игре», «Магазин».
+import { useRef, useState, type ReactNode } from "react";
 import { CHALLENGES, dailyOf } from "../game/challenges";
 import { CARS } from "../game/economy";
 import type { Game } from "../game/engine";
-import { mountPreview } from "../game/preview";
+import Intro from "./Intro";
+import MenuShop, { CarShot } from "./MenuShop";
 import Settings from "./Settings";
 import Wordmark from "./Wordmark";
 import { money } from "./ui";
 
-const TABS = [["play", "Играть"], ["settings", "Настройки"], ["about", "Об игре"]] as const;
+const TABS = [["play", "Играть"], ["settings", "Настройки"], ["about", "Об игре"], ["shop", "Магазин"]] as const;
 
-const OFFERS = [
-  { name: "Неон-пак", model: "sport", from: "#555555", to: "#8a8a8a" },
-  { name: "Экто-набор", model: "ecto", from: "#5d5d5d", to: "#171717" },
-  { name: "Лимузин VIP", model: "limo", from: "#333333", to: "#1f1f1f" },
-  { name: "Монстр-сезон", model: "monster", from: "#595959", to: "#171717" },
-  { name: "Ретро-клуб", model: "retro", from: "#606060", to: "#444444" },
-  { name: "Загородный пропуск", model: "pickup", from: "#4e4e4e", to: "#434343" },
-];
+/** заставка показывается один раз за запуск, а не при каждом выходе в меню */
+let introSeen = false;
 
 const ABOUT: [string, string, string][] = [
   ["", "Смена", "Берите заказы в смартфоне, забирайте клиента и везите по навигатору. Плавность, правила и разговор складываются в оценку от 1 до 5 звёзд и чаевые."],
@@ -28,12 +23,6 @@ const ABOUT: [string, string, string][] = [
   ["", "Крыши и челленджи", "Деревянные подъёмы, мосты между домами, канатка и батуты. Три ступени сложности и кубки."],
   ["", "Гараж", "12 машин, покраска, обвес, настройка шасси, мойка, ремонт и мастерство каждой машины."],
 ];
-
-function CarShot({ id, className }: { id: string; className: string }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => mountPreview(ref.current!, id, 1), [id]);
-  return <canvas ref={ref} className={className} />;
-}
 
 /** силуэт ночного города и дорога — афиша главной кнопки */
 function Skyline() {
@@ -65,23 +54,30 @@ export default function Menu({ game }: { game: Game | null }) {
   const [tab, setTab] = useState<(typeof TABS)[number][0]>("play");
   const [confirm, setConfirm] = useState(false);
   const ready = !!game?.ready;
+  const [intro, setIntro] = useState(!introSeen);
+  const logo = useRef<HTMLDivElement>(null);
   const started = !!game?.hasSave;
   const s = game?.save;
   const car = CARS.find((c) => c.id === s?.car) ?? CARS[0];
   const daily = CHALLENGES.find((c) => c.id === dailyOf(s?.day ?? 1))!;
   return (
-    <div className="absolute inset-0 z-30 bg-[linear-gradient(100deg,rgba(9,9,9,.94)_0%,rgba(9,9,9,.72)_48%,rgba(9,9,9,.88)_100%)] text-white">
-    <Fit className="h-full">
-      <header className="flex shrink-0 flex-wrap items-end gap-x-10 gap-y-2 px-5 pt-5 sm:px-10">
-        <Wordmark className="h-20 sm:h-28" />
-        <nav className="flex gap-1">
+    <>
+    {intro && !game?.error && <Intro ready={ready} target={logo} onDone={() => { introSeen = true; setIntro(false); }} />}
+    <div data-ui="menu" className="absolute inset-0 z-30 bg-[linear-gradient(100deg,rgba(9,9,9,.94)_0%,rgba(9,9,9,.72)_48%,rgba(9,9,9,.88)_100%)] text-white">
+    <Scroll className="h-full" resetKey={tab}>
+      <header className="menu-head flex shrink-0 flex-wrap items-end gap-x-10 gap-y-2 px-3 pt-3 sm:px-10 sm:pt-5">
+        <div ref={logo} className="menu-logo" style={{ visibility: intro ? "hidden" : "visible" }}>
+          <Wordmark className="block h-auto w-full" />
+        </div>
+        <nav className={`menu-fade flex flex-wrap gap-1 ${intro ? "opacity-0" : ""}`}>
           {TABS.map(([id, name]) => (
-            <button key={id} disabled={!ready} onClick={(e) => { setTab(id); e.currentTarget.blur(); }}
-              className={`-skew-x-12 px-5 py-2 text-[14px] font-black uppercase italic transition ${tab === id ? "bg-white text-black" : "text-slate-300 hover:bg-white/10"}`}>{name}</button>
+            <button key={id} data-tab={id} disabled={!ready} onClick={(e) => { setTab(id); e.currentTarget.blur(); }}
+              {...(id === "shop" ? { "data-card": true, "data-on": tab === id } : {})}
+              className={`min-h-11 px-3 py-2 text-[14px] font-black uppercase italic transition sm:px-5 ${id === "shop" ? "shop-tab text-white" : `-skew-x-12 ${tab === id ? "bg-white text-black" : "text-slate-300 hover:bg-white/10"}`}`}>{name}</button>
           ))}
         </nav>
         {ready && s && (
-          <div className="ml-auto flex items-center gap-4 pb-2 text-[13px] font-bold italic">
+          <div className={`menu-fade ml-auto flex items-center gap-4 pb-2 text-[13px] font-bold italic ${intro ? "opacity-0" : ""}`}>
             <span>LVL {s.level}</span>
             <span>{game!.rating.toFixed(1)}</span>
             <span className="text-emerald-300">{money(s.money)}</span>
@@ -89,16 +85,16 @@ export default function Menu({ game }: { game: Game | null }) {
         )}
       </header>
 
-      <div className="flex flex-1 flex-col gap-5 px-5 py-5 sm:px-10 xl:flex-row">
-        <main className="min-w-0 flex-1">
+      <div className={`menu-fade flex flex-1 flex-col px-3 py-3 sm:px-10 sm:py-5 ${intro ? "translate-y-3 opacity-0" : ""}`}>
+        <main className="mx-auto w-full max-w-6xl flex-1">
           {!ready && (
             <div className="flex items-center gap-3 text-sm font-bold uppercase italic">
               <span className="h-5 w-5 animate-spin rounded-full border-2 border-white/20 border-t-accent-500" /> Строим город
             </div>
           )}
           {ready && tab === "play" && (
-            <div className="grid h-full gap-3 sm:grid-cols-3 sm:grid-rows-[minmax(230px,1fr)_auto]">
-              <Tile onClick={() => game!.start(false)} className="min-h-[220px] !bg-[linear-gradient(135deg,#3a3a3a,#161616_70%)] sm:col-span-2">
+            <div className="menu-play grid h-full gap-3 sm:grid-cols-3 sm:grid-rows-[minmax(230px,1fr)_auto]">
+              <Tile onClick={() => game!.start(false)} className="menu-start min-h-[180px] !bg-[linear-gradient(135deg,#3a3a3a,#161616_70%)] sm:col-span-2">
                 <Skyline />
                 <div className="relative text-4xl font-black uppercase italic sm:text-5xl">{started ? "Продолжить" : "Начать"}</div>
               </Tile>
@@ -143,24 +139,12 @@ export default function Menu({ game }: { game: Game | null }) {
               ))}
             </div>
           )}
+          {ready && tab === "shop" && <MenuShop game={game!} />}
         </main>
 
-        <aside className="w-full shrink-0 xl:w-[400px]">
-          <div className="mb-2 flex items-center justify-between">
-            <h2 className="text-lg font-black uppercase italic">Магазин</h2>
-            <span className="-skew-x-12 bg-accent-500 px-2 text-[12px] font-black uppercase italic text-black">Скоро</span>
-          </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-2">
-            {OFFERS.map((o) => (
-              <div key={o.name} className="relative flex aspect-square flex-col justify-end overflow-hidden p-2.5 ring-1 ring-white/10 xl:aspect-[10/9]" style={{ background: `linear-gradient(150deg, ${o.from}, ${o.to})` }}>
-                {ready && <CarShot id={o.model} className="absolute inset-x-0 top-1 h-3/4 w-full object-contain" />}
-                <b className="relative text-[13px] font-black uppercase italic leading-tight drop-shadow">{o.name}</b>
-              </div>
-            ))}
-          </div>
-        </aside>
       </div>
-    </Fit>
+    </Scroll>
     </div>
+    </>
   );
 }

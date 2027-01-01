@@ -1,7 +1,8 @@
 import { Races, isStreetNight } from "./racing";
 import { Vendors } from "./vendors";
 import { buildOutback } from "./outback";
-import { DriftSmoke } from "./drift";
+import { DriftSmoke, driftStep, type DriftMode } from "./drift";
+import { OFFERS, offerState } from "./offers";
 import { addKarma } from "./karma";
 import { Relics, RELICS, type RelicDef } from "./relics";
 import { Transit } from "./transit";
@@ -238,6 +239,10 @@ export class Game {
   driftScore = 0;
   private driftK = 0;
   private drifting = false;
+  /** состояние кнопки дрифта */
+  driftState: { mode: DriftMode; grace: number } = { mode: "off", grace: 0 };
+  /** сенсорный экран: камера приподнята, чтобы машину не закрывали телефон и кнопки */
+  private camLift = 0;
   private wheelAt: ({ x: number; z: number; t: number } | null)[] = [null, null];
   smoke!: DriftSmoke;
   races!: Races;
@@ -309,7 +314,8 @@ export class Game {
     } catch {
       /* хранилище недоступно */
     }
-    window.addEventListener("pointerdown", this.menuMusic);
+    window.addEventListener("pointerup", this.menuMusic);
+    window.addEventListener("keydown", this.menuMusic);
     this.load().catch((e) => {
       console.error(e);
       this.error = "Не удалось построить город. Перезагрузите страницу.";
@@ -319,7 +325,8 @@ export class Game {
 
   /** браузер разрешает звук только после первого клика — тогда и включаем музыку в меню */
   private menuMusic = () => {
-    window.removeEventListener("pointerdown", this.menuMusic);
+    window.removeEventListener("pointerup", this.menuMusic);
+    window.removeEventListener("keydown", this.menuMusic);
     this.audio.init();
     if (!this.audio.playing) this.audio.tune(0);
     this.emit();
@@ -384,6 +391,8 @@ export class Game {
     window.addEventListener("keydown", this.onKey);
     window.addEventListener("keyup", this.onKeyUp);
     window.addEventListener("blur", this.onBlur);
+    document.addEventListener("visibilitychange", this.onVisibility);
+    window.addEventListener("pagehide", this.onVisibility);
     this.renderer.domElement.addEventListener("wheel", this.onWheel, { passive: true });
     this.resize();
     this.applySettings({});
@@ -399,7 +408,10 @@ export class Game {
     window.removeEventListener("keydown", this.onKey);
     window.removeEventListener("keyup", this.onKeyUp);
     window.removeEventListener("blur", this.onBlur);
-    window.removeEventListener("pointerdown", this.menuMusic);
+    document.removeEventListener("visibilitychange", this.onVisibility);
+    window.removeEventListener("pagehide", this.onVisibility);
+    window.removeEventListener("pointerup", this.menuMusic);
+    window.removeEventListener("keydown", this.menuMusic);
     this.voice.dispose();
     this.audio.dispose();
     this.renderer.dispose();
@@ -579,13 +591,17 @@ export class Game {
     this.audio.setVolume(this.settings.volume);
     this.audio.setMuted(this.settings.muted);
     if (!this.audio.playing) this.audio.tune(0);
+    // радио могли «включить» до разрешения звука браузером — запускаем дорожку ещё раз
+    else this.audio.resume();
     this.mode = "play";
     this.phoneTab = "orders";
     this.voice.load();
     this.camFocus.set(this.player.x, 0, this.player.z);
     this.resize();
-    if (!this.save.school) this.beginSchool();
-    else this.toast(this.control === "turns" ? "Примите заказ — машина поедет сама, ваши только повороты" : "Смена началась! Примите заказ в телефоне", "info");
+    if (!this.save.school) {
+      // возврат из меню посреди урока не должен начинать курс заново
+      if (!this.school) this.beginSchool();
+    } else this.toast(this.control === "turns" ? "Примите заказ — машина поедет сама, ваши только повороты" : "Смена началась! Примите заказ в телефоне", "info");
     storeSave(this.save);
     this.emit();
   }
@@ -602,6 +618,7 @@ export class Game {
     this.audio.silence();
     this.mode = "menu";
     this.keys.clear();
+    this.resize();
     this.emit();
   }
 
@@ -627,6 +644,7 @@ export class Game {
     this.voice.stop();
     this.mode = this.mode === "paused" ? "play" : "paused";
     if (this.mode === "paused") this.audio.silence();
+    else this.audio.init(); // после звонка или сворачивания контекст звука нужно разбудить
     this.keys.clear();
     this.emit();
   }
@@ -950,11 +968,47 @@ export class Game {
     this.persist();
   }
 
+  /** набор из магазина главного меню: платим только за то, чего ещё нет */
+  buyOffer(id: string): boolean {
+    const offer = OFFERS.find((o) => o.id === id);
+    if (!offer) return false;
+    const st = offerState(this.save, offer);
+    if (st.status !== "available") return false;
+    this.save.money -= st.price;
+    this.save.owned = [...this.save.owned, ...st.newCars];
+    this.save.parts = [...this.save.parts, ...st.newParts];
+    if (offer.service) this.save.fuel = this.save.health = this.save.clean = 100;
+    this.audio.init();
+    this.audio.play("cash");
+    this.equipOffer(id);
+    return true;
+  }
+
+  /** поставить купленный набор; посреди заказа или задания машину не меняем */
+  equipOffer(id: string): boolean {
+    const offer = OFFERS.find((o) => o.id === id);
+    if (!offer) return false;
+    const busy = !!(this.ride || this.mission || this.special || this.school || this.briefing || this.races?.active || this.challenges?.active);
+    if (offer.car && busy) {
+      this.persist();
+      return false;
+    }
+    if (offer.car && this.save.owned.includes(offer.car)) {
+      if (this.save.car !== offer.car) this.orders = [];
+      this.save.car = offer.car;
+    }
+    const car = this.save.car;
+    this.save.looks = { ...this.save.looks, [car]: { ...this.save.looks[car], ...offer.look } };
+    if (this.ready) this.buildPlayerCar();
+    this.persist();
+    return true;
+  }
+
   buyUpgrade(id: UpgradeId) {
     const u = UPGRADES.find((q) => q.id === id)!;
     const lvl = this.save.upgrades[id];
     if (lvl >= u.cost.length || !this.levelOk(tierLevel(lvl + 1)) || !this.pay(u.cost[lvl])) return;
-    this.save.upgrades[id]++;
+    this.save.upgrades = { ...this.save.upgrades, [id]: lvl + 1 };
     this.audio.play("cash");
     this.toast(`${u.name}: уровень ${lvl + 1}`, "good");
     this.persist();
@@ -1447,16 +1501,15 @@ export class Game {
   }
 
   cycleZoom(dir = 1) {
-    this.zoomIndex = (this.zoomIndex + dir + 3) % 3;
-    this.viewSize = [22, 29, 44][this.zoomIndex];
-    this.resize();
+    // через настройки: иначе смена громкости сбрасывала бы масштаб
+    this.applySettings({ zoom: (this.zoomIndex + dir + 3) % 3 });
   }
 
   private onKey = (e: KeyboardEvent) => {
     if (this.mode === "menu" || (e.target as HTMLElement)?.tagName === "INPUT") return;
     if (e.code.startsWith("Arrow") || e.code === "Space" || e.code === "Tab") e.preventDefault();
     if (e.code === "Escape" && this.races.workshopOpen) return this.toggleWorkshop(null);
-    if (e.code === "Escape") return this.news ? this.closeNews() : this.garageOpen ? this.closeGarage() : this.shopOpen ? this.setShop(false) : this.togglePause();
+    if (e.code === "Escape") return this.trophyOpen ? this.setTrophy(false) : this.news ? this.closeNews() : this.garageOpen ? this.closeGarage() : this.shopOpen ? this.setShop(false) : this.togglePause();
     if (this.mode !== "play" || this.venues.cine) return;
     if (this.dialog) {
       if (!e.repeat && /^Digit[1-9]$/.test(e.code)) this.pickDialog(+e.code.slice(5) - 1);
@@ -1502,6 +1555,15 @@ export class Game {
   };
   private onKeyUp = (e: KeyboardEvent) => this.keys.delete(e.code);
   private onBlur = () => this.keys.clear();
+  /** свернули вкладку или позвонили на телефон: пауза и тишина */
+  private onVisibility = () => {
+    if (document.hidden) {
+      this.keys.clear();
+      if (this.mode === "play") this.togglePause();
+      if (this.hasSave) storeSave(this.save);
+      this.audio.suspend();
+    } else this.audio.resume();
+  };
   private onWheel = (e: WheelEvent) => {
     const next = Math.max(0, Math.min(2, this.zoomIndex + Math.sign(e.deltaY)));
     if (next !== this.zoomIndex && !this.cooldown.wheel) {
@@ -1518,8 +1580,10 @@ export class Game {
     const size = (this.mode === "menu" ? 74 : this.viewSize) * (aspect < 1 ? 1.25 : 1);
     this.camera.left = (-size * aspect) / 2;
     this.camera.right = (size * aspect) / 2;
-    this.camera.top = size / 2;
-    this.camera.bottom = -size / 2;
+    const touch = window.matchMedia("(pointer: coarse)").matches;
+    this.camLift = touch && this.mode !== "menu" ? size * (aspect < 1 ? 0.14 : 0.1) : 0;
+    this.camera.top = size / 2 + this.camLift;
+    this.camera.bottom = -size / 2 + this.camLift;
     this.camera.updateProjectionMatrix();
   };
 
@@ -1802,7 +1866,9 @@ export class Game {
     const back = k("KeyS", "ArrowDown");
     const steerIn = (k("KeyA", "ArrowLeft") ? 1 : 0) - (k("KeyD", "ArrowRight") ? 1 : 0);
     const hand = k("Space");
-    const driftKey = k("KeyF");
+    this.driftState = driftStep(this.driftState, k("KeyF"), steerIn, pl.vx * Math.sin(pl.h) + pl.vz * Math.cos(pl.h), dt);
+    const driftKey = this.driftState.mode === "drift";
+    const unsettled = this.driftState.mode === "unsettle";
     this.pedal.gas = gas ? Math.min(1, this.pedal.gas + dt * 1.8) : 0;
     this.pedal.brake = back ? Math.min(1, this.pedal.brake + dt * 1.6) : 0;
     this.pedal.steer += (steerIn - this.pedal.steer) * Math.min(1, dt * 9);
@@ -1831,9 +1897,9 @@ export class Game {
     const brake = def.brake * (1 + up.brakes * 0.12) * grip;
     let braking = 0;
     // занос: пробел с повёрнутым рулём на скорости
-    const slide = (hand && steerIn !== 0 && vf > 7) || (driftKey && vf > 5);
+    const slide = (hand && steerIn !== 0 && vf > 7) || driftKey;
     this.driftK = slide ? 1 : Math.max(0, this.driftK - dt * (1.3 + up.tires * 0.25));
-    this.drifting = driftKey && vf > 5 && !roofed;
+    this.drifting = driftKey && !roofed;
     if (this.boosting && !gas && !back && vf < maxV) vf += accel * 0.6 * dt;
     if (gas) {
       if (vf < -0.5) braking = brake * 0.7;
@@ -1845,7 +1911,7 @@ export class Game {
       else if (vf > -6) vf -= accel * 0.6 * this.pedal.brake * power * dt;
     }
     // кнопка дрифта держит тягу: машину несёт боком, но она не останавливается
-    if (driftKey && !back && vf > 5 && vf < maxV * 0.92) vf += accel * 0.55 * dt;
+    if (driftKey && !back && vf < maxV * 0.92) vf += accel * 0.55 * dt;
     if (hand) braking = Math.max(braking, brake * (slide ? 0.1 : 0.9));
     const drag = (gas || back ? 0.25 : 2.2) + Math.abs(vf) * 0.04;
     const dec = (braking + drag) * dt;
@@ -1858,13 +1924,15 @@ export class Game {
     const maxSlip = driftKey ? 0.85 : 0.6;
     if (slip > maxSlip && yaw * vl < 0) yaw *= Math.max(0.08, 1 - (slip - maxSlip) * 2.5);
     // помощь: выравнивание по дороге, когда руль отпущен
-    if (!roofed && !steerIn && Math.abs(vf) > 1 && pr.dist < 7 && this.driftK < 0.2) {
+    if (!roofed && !steerIn && !unsettled && Math.abs(vf) > 1 && pr.dist < 7 && this.driftK < 0.2) {
       const road = Math.atan2(pr.dx, pr.dz);
       let diff = Math.atan2(Math.sin(road - pl.h), Math.cos(road - pl.h));
       if (Math.abs(diff) > Math.PI / 2) diff = Math.atan2(Math.sin(diff + Math.PI), Math.cos(diff + Math.PI));
       if (Math.abs(diff) < 0.35) yaw += diff * 2.4 * Math.min(1, Math.abs(vf) / 6);
     }
     // инерция: кузов не меняет направление мгновенно
+    // дрифт на прямой: корму водит из стороны в сторону, но в занос машина не срывается
+    if (unsettled) yaw += Math.sin(this.time * 8.5) * 0.3 * THREE.MathUtils.clamp(vf / 16, 0.35, 1);
     this.yawVel += (yaw - this.yawVel) * Math.min(1, dt * (this.driftK > 0.2 ? 5 : 10));
     yaw = this.yawVel;
     pl.h += yaw * dt;
@@ -1888,7 +1956,7 @@ export class Game {
     pl.speed = vf;
     const rig = this.save.looks[def.id]?.setup;
     // бензин тратится только под нагрузкой: стоя и накатом бак не пустеет
-    if (!sp && !this.races.active && (gas || back || driftKey) && Math.abs(vf) > 0.8) this.save.fuel = Math.max(0, this.save.fuel - Math.abs(vf) * dt * def.fuel * (1 - up.tank * 0.18) * (1 + (rig?.tire ?? 0) * 0.07));
+    if (!sp && !this.races.active && (gas || back || driftKey || unsettled) && Math.abs(vf) > 0.8) this.save.fuel = Math.max(0, this.save.fuel - Math.abs(vf) * dt * def.fuel * (1 - up.tank * 0.18) * (1 + (rig?.tire ?? 0) * 0.07));
     this.addMileage(Math.abs(vf) * dt);
 
     if (sp?.phase) {

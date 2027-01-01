@@ -3,6 +3,18 @@ import { MEDALS, TIERS, dailyOf, recordKey, tierOf } from "../game/challenges";
 import { VENUES } from "../game/venues";
 import type { Game } from "../game/engine";
 import { Btn, money } from "./ui";
+import { useLayout } from "../hooks/useDevice";
+
+/** те же уроки словами и кнопками сенсорного экрана */
+const TOUCH_LESSON: Record<string, [string, string[]]> = {
+  "Разгон": ["Зажмите «Газ» и разгонитесь до 30 км/ч.", ["Газ"]],
+  "Торможение": ["Теперь остановитесь полностью: «Тормоз».", ["Тормоз"]],
+  "Руление": ["На ходу поверните влево и вправо.", ["◀ ▶"]],
+  "Навигатор": ["Доедьте до метки по навигатору и остановитесь рядом.", ["Газ", "◀ ▶"]],
+  "Ограничения": ["Держите 20–55 км/ч по дороге 6 секунд. На красный — стоим.", ["Газ"]],
+  "Сигнал": ["Посигнальте пешеходам.", ["Сигнал"]],
+  "Экзамен": ["Примите заказ в телефоне, заберите инструктора и довезите без нарушений.", ["Принять"]],
+};
 
 export function ChallengePrompt({ game }: { game: Game }) {
   const c = game.challenges.near!;
@@ -12,7 +24,7 @@ export function ChallengePrompt({ game }: { game: Game }) {
   const record = game.save.records[recordKey(c.id, tier)];
   const daily = dailyOf(game.save.day) === c.id && game.save.dailyDone !== game.save.day;
   return (
-    <div className="absolute bottom-24 left-1/2 z-20 w-80 -translate-x-1/2 rounded-2xl bg-[#131313]/95 p-3 text-center text-white shadow-2xl ring-2 ring-violet-400/60">
+    <div data-ui="challenge" className="absolute bottom-24 left-1/2 z-30 max-h-[70dvh] max-w-[calc(100vw-12px)] overflow-y-auto w-80 -translate-x-1/2 rounded-2xl bg-[#131313]/95 p-3 text-center text-white shadow-2xl ring-2 ring-violet-400/60">
       <div className="text-sm font-bold">{c.title} {MEDALS[game.save.medals[c.id] ?? 0]}</div>
       <div className="mt-0.5 text-[12px] text-slate-300">{c.desc}</div>
       <div className="mt-2 grid grid-cols-3 gap-1">
@@ -27,7 +39,7 @@ export function ChallengePrompt({ game }: { game: Game }) {
         <span>{info.time} с{record !== undefined && ` · рекорд ${record}`}</span>
         <b className="text-emerald-300">{money((record === undefined ? info.reward : Math.round(info.reward * 0.35)) * (daily ? 2 : 1))}</b>
       </div>
-      <Btn tone="accent" className="mt-2 w-full py-2" onClick={() => game.acceptChallenge()}>Старт (E)</Btn>
+      <Btn tone="accent" className="sticky bottom-0 mt-2 w-full shrink-0 py-2" onClick={() => game.acceptChallenge()}>Старт<span className="kbd-hint"> (E)</span></Btn>
     </div>
   );
 }
@@ -77,13 +89,15 @@ export function ActivityCard({ game }: { game: Game }) {
 export function SchoolCard({ game }: { game: Game }) {
   const s = game.school!;
   const l = s.lesson;
+  const touch = useLayout() !== "pc";
+  const [text, keys] = (touch && TOUCH_LESSON[l.title]) || [l.text, l.keys];
   return (
-    <div className="absolute right-3 top-[86px] z-20 w-64 rounded-2xl bg-[#131313]/96 p-3 text-white shadow-2xl ring-2 ring-accent-400/60 max-[1100px]:top-[225px] [@media(max-height:560px)]:!top-2 [@media(max-height:560px)]:w-52">
+    <div data-ui="school" className="absolute right-3 top-[86px] z-20 w-64 rounded-2xl bg-[#131313]/96 p-3 text-white shadow-2xl ring-2 ring-accent-400/60 max-[1100px]:top-[225px] [@media(max-height:560px)]:!top-2 [@media(max-height:560px)]:w-52">
       <div className="text-[10px] font-semibold uppercase tracking-widest text-accent-300">Автошкола · урок {s.step + 1} из {s.total}</div>
       <div className="mt-1 text-base font-bold">{s.wait > 0 ? "Отлично!" : l.title}</div>
-      <div className="text-[12px] leading-snug text-slate-300">{l.text}</div>
-      <div className="mt-2 flex gap-1">
-        {l.keys.map((k) => <kbd key={k} className="rounded-md bg-white/10 px-2 py-0.5 text-[11px] font-bold ring-1 ring-white/20">{k}</kbd>)}
+      <div className="text-[12px] leading-snug text-slate-300">{text}</div>
+      <div className="mt-2 flex gap-1 [.m_&]:hidden">
+        {keys.map((k) => <kbd key={k} className="rounded-md bg-white/10 px-2 py-0.5 text-[11px] font-bold ring-1 ring-white/20">{k}</kbd>)}
       </div>
       <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full bg-emerald-400 transition-all" style={{ width: `${s.progress * 100}%` }} /></div>
     </div>

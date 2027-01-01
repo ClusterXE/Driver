@@ -1,28 +1,15 @@
 import type { Game, TurnKind } from "../game/engine";
 import { RELICS } from "../game/relics";
 import Dashboard from "./Dashboard";
+import { MobileDash, MobileNav, TouchControls } from "./MobileHud";
 import { ChallengePrompt, ActivityCard, SchoolCard } from "./Activity";
-
-function Hold({ game, code, children, className = "" }: { game: Game; code: string; children: string; className?: string }) {
-  return (
-    <button
-      className={`h-16 w-16 touch-none select-none border border-white/20 bg-black/75 text-sm font-bold uppercase text-white active:bg-white active:text-black ${className}`}
-      onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); game.setKey(code, true); }}
-      onPointerUp={() => game.setKey(code, false)}
-      onPointerCancel={() => game.setKey(code, false)}
-      onContextMenu={(e) => e.preventDefault()}
-    >
-      {children}
-    </button>
-  );
-}
 
 const TURN_LABEL: Record<TurnKind, [string, string]> = { left: ["Налево", "A"], straight: ["Прямо", "W"], right: ["Направо", "D"] };
 
 function TurnPad({ game }: { game: Game }) {
   const p = game.turnPrompt;
   return (
-    <div className="absolute bottom-16 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-1 max-md:bottom-28">
+    <div data-ui="turnpad" className="absolute bottom-16 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-1 max-md:bottom-28">
       {p && (
         <div className={`px-3 py-0.5 text-[11px] font-bold uppercase ${p.waiting ? "animate-pulse bg-white text-black" : "bg-black/85 text-white"}`}>
           {p.waiting ? "Куда поворачиваем?" : `Перекрёсток через ${Math.round(p.dist)} м`}
@@ -52,7 +39,7 @@ export default function Hud({ game, touch }: { game: Game; touch: boolean }) {
   const bar = "fz-tile bg-black/70 px-2.5 py-1 text-[11px] font-bold uppercase text-white";
   return (
     <>
-      <div className="pointer-events-none absolute left-3 top-[76px] z-[15] flex flex-col items-start gap-1 max-[960px]:top-[238px] [@media(max-height:560px)]:!top-[64px] [@media(max-height:560px)]:max-w-[200px]">
+      <div data-ui="toasts" className="pointer-events-none absolute left-3 top-[76px] z-[15] flex flex-col items-start gap-1 max-[960px]:top-[238px] [@media(max-height:560px)]:!top-[64px] [@media(max-height:560px)]:max-w-[200px]">
         {game.toasts.map((t) => (
           <div key={t.id} className={`fz-in max-w-[262px] border-l-4 bg-black/85 py-1.5 pl-2 pr-3 text-[12px] text-white ${t.tone === "warn" ? "border-y border-r border-white !bg-black" : t.tone === "good" ? "border-white" : t.tone === "bad" ? "border-neutral-600" : "border-neutral-400"}`}>
             {t.tone === "warn" && <div className="fz-label !text-white">Уведомление</div>}
@@ -61,10 +48,10 @@ export default function Hud({ game, touch }: { game: Game; touch: boolean }) {
         ))}
       </div>
 
-      <Dashboard game={game} touch={touch} />
+      {touch ? <><MobileNav game={game} /><MobileDash game={game} /></> : <Dashboard game={game} />}
 
-      <div className="absolute right-3 top-3 z-20 flex origin-top-right flex-col items-end gap-1 max-[960px]:right-1 max-[960px]:top-1 max-[960px]:scale-[.75]">
-        <button onClick={(e) => { game.setTrophy(true); e.currentTarget.blur(); }} title="Комната трофеев" className="fz-panel flex items-stretch hover:border-white/40">
+      <div data-ui="top" className="absolute right-3 top-3 z-20 flex origin-top-right flex-col items-end gap-1 max-[960px]:right-1 max-[960px]:top-1 max-[960px]:scale-[.75]">
+        <button onClick={(e) => { game.setTrophy(true); e.currentTarget.blur(); }} title="Комната трофеев" className="top-found fz-panel flex items-stretch hover:border-white/40">
           <span className="flex items-center px-3 text-[10px] font-bold uppercase tracking-[.2em] text-neutral-400">Находки</span>
           <span className="bg-white px-3 py-1 text-xl font-bold tabular-nums text-black">{found}<span className="text-[12px] text-neutral-500"> / {RELICS.length}</span></span>
         </button>
@@ -75,7 +62,7 @@ export default function Hud({ game, touch }: { game: Game; touch: boolean }) {
       </div>
 
       {game.found && (
-        <div className="fz-panel fz-in pointer-events-none absolute left-1/2 top-[190px] z-20 w-[360px] max-w-[calc(100vw-16px)] -translate-x-1/2">
+        <div data-ui="found" className="fz-panel fz-in pointer-events-none absolute left-1/2 top-[190px] z-20 w-[360px] max-w-[calc(100vw-16px)] -translate-x-1/2">
           <div className="bg-white px-3 py-1 text-black"><span className="text-[10px] font-bold uppercase tracking-[.2em]">Новая находка</span><div className="fz-title text-lg">{game.found.def.title}</div></div>
           <div className="px-3 py-2 text-[12px] text-neutral-300">Историю можно прочитать в комнате трофеев.</div>
         </div>
@@ -84,7 +71,7 @@ export default function Hud({ game, touch }: { game: Game; touch: boolean }) {
       {game.challenges.near && !game.challenges.active && !game.races.active && <ChallengePrompt game={game} />}
       {game.school && <SchoolCard game={game} />}
 
-      <div className="pointer-events-none absolute right-3 top-[86px] z-10 flex w-60 flex-col items-end gap-1 text-white max-[960px]:right-1 max-[960px]:top-[238px]">
+      <div data-ui="side" className="pointer-events-none absolute right-3 top-[86px] z-10 flex w-60 flex-col items-end gap-1 text-white max-[960px]:right-1 max-[960px]:top-[238px]">
         {game.wanted && (
           <div className="animate-pulse bg-white px-3 py-1.5 text-right text-[12px] font-bold uppercase text-black">
             Розыск · до полиции {Math.round(game.pursuit.gap)} м
@@ -107,21 +94,7 @@ export default function Hud({ game, touch }: { game: Game; touch: boolean }) {
       )}
 
       {turns && <TurnPad game={game} />}
-      {touch && !turns && (
-        <>
-          <div className="absolute bottom-4 left-3 z-20 flex gap-2">
-            <Hold game={game} code="KeyA">Лево</Hold>
-            <Hold game={game} code="KeyD">Право</Hold>
-          </div>
-          <div className="absolute bottom-4 right-3 z-20 flex items-end gap-2">
-            <Hold game={game} code="ShiftLeft" className="!h-14 !w-14 !text-sm font-black">NOS</Hold>
-            <Hold game={game} code="Space" className="!h-14 !w-14 !text-xs font-black">Ручник</Hold>
-            <Hold game={game} code="KeyF" className="!h-16 !w-16 !text-xs font-black">Дрифт</Hold>
-            <Hold game={game} code="KeyS">Тормоз</Hold>
-            <Hold game={game} code="KeyW" className="!h-20 !w-20">Газ</Hold>
-          </div>
-        </>
-      )}
+      {touch && <TouchControls game={game} />}
     </>
   );
 }

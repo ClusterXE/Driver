@@ -2,7 +2,7 @@ import { PAX, WEATHER, timeInfo } from "../game/economy";
 import { CHALLENGES, MEDALS, dailyOf } from "../game/challenges";
 import type { Game, PhoneTab } from "../game/engine";
 import { Btn, Stars, clock, money } from "./ui";
-import { Fit } from "./Fit";
+import { Scroll } from "./Scroll";
 import StreetApp from "./StreetApp";
 
 const TABS: { id: PhoneTab; label: string }[] = [
@@ -36,7 +36,7 @@ function OrdersApp({ game }: { game: Game }) {
             ))}
           </div>
         )}
-        <Btn tone="accent" className="mt-auto w-full shrink-0" onClick={() => game.closeResult()}>Готово</Btn>
+        <Btn tone="accent" className="sticky bottom-0 mt-auto w-full shrink-0" onClick={() => game.closeResult()}>Готово</Btn>
       </div>
     );
 
@@ -68,7 +68,7 @@ function OrdersApp({ game }: { game: Game }) {
             <span className={`tabular-nums ${left < 0 ? "text-rose-300" : "text-slate-400"}`}>{left < 0 ? `опоздание ${-left} с` : `в запасе ${left} с`}</span>
           </div>
         )}
-        <div className="mt-auto flex gap-1.5">
+        <div className="sticky bottom-0 mt-auto flex shrink-0 gap-1.5 bg-[#0e0e0e] py-0.5">
           <Btn tone={game.save.autoAccept ? "good" : "ghost"} title="Следующий заказ примется сам" onClick={() => game.toggleAutoAccept()}>Авто {game.save.autoAccept ? "вкл" : "выкл"}</Btn>
           {ride.phase !== "leaving" && <Btn tone="bad" onClick={() => game.cancelRide()}>Отменить</Btn>}
         </div>
@@ -97,7 +97,7 @@ function OrdersApp({ game }: { game: Game }) {
             <span className="min-w-0 truncate text-[11px] font-semibold text-slate-300">{Math.round(o.distance)} м</span>
             <div className="flex shrink-0 gap-1">
               <Btn onClick={() => game.declineOrder(o.id)}>Пропустить</Btn>
-              <Btn tone="accent" onClick={() => game.acceptOrder(o.id)}>Принять{i === 0 ? " [Enter]" : ""}</Btn>
+              <Btn tone="accent" onClick={() => game.acceptOrder(o.id)}>Принять{i === 0 && <span className="kbd-hint"> [Enter]</span>}</Btn>
             </div>
           </div>
         </div>
@@ -145,7 +145,7 @@ export default function Phone({ game }: { game: Game }) {
   const wrap = "absolute left-1/2 z-20 -translate-x-1/2 text-white";
   if (game.phoneMin)
     return (
-      <div className={`${wrap} top-3 max-[960px]:top-[64px] [@media(max-height:560px)]:!top-1`}>
+      <div data-ui="phone" className={`${wrap} top-3 max-[960px]:top-[64px] [@media(max-height:560px)]:!top-1`}>
         <button onClick={(e) => { game.togglePhone(); e.currentTarget.blur(); }} title="Развернуть телефон (P)"
           className="flex items-center gap-3 border-[3px] border-black bg-[#161616] px-3 py-1 text-[11px] font-bold uppercase tabular-nums shadow-2xl">
           <span>{clock(game.save.minutes)}</span>
@@ -155,9 +155,9 @@ export default function Phone({ game }: { game: Game }) {
       </div>
     );
   return (
-    <div className={`${wrap} top-3 w-[388px] max-w-[calc(100vw-12px)] origin-top transition-transform max-[960px]:top-[64px] [@media(max-height:560px)]:!top-1 [@media(max-height:560px)]:scale-[.72] ${game.phoneBig ? "scale-[1.35] max-sm:scale-100" : ""}`}>
+    <div data-ui="phone" className={`${wrap} top-3 w-[388px] max-w-[calc(100vw-12px)] origin-top transition-transform max-[960px]:top-[64px] [@media(max-height:560px)]:!top-1 [@media(max-height:560px)]:scale-[.72] ${game.phoneBig ? "scale-[1.35] max-sm:scale-100" : ""}`}>
       <div className="border border-white/15 bg-black p-[5px] shadow-2xl">
-        <div className="flex h-[168px] flex-col overflow-hidden bg-[#0e0e0e]">
+        <div className="phone-screen flex h-[168px] flex-col overflow-hidden bg-[#0e0e0e]">
           <header className="flex h-7 shrink-0 items-stretch border-b border-white/10 text-[10px] tabular-nums text-neutral-400">
             {TABS.map((t) => (
               <button key={t.id} onClick={(e) => { game.setTab(t.id); e.currentTarget.blur(); }}
@@ -176,9 +176,9 @@ export default function Phone({ game }: { game: Game }) {
               <span className="fz-chevron mt-1 -rotate-45" />
             </button>
           </header>
-          <Fit className="min-h-0 flex-1">
+          <Scroll className="min-h-0 flex-1" resetKey={tab}>
             {tab === "street" ? <StreetApp game={game} /> : tab === "quests" ? <EventsApp game={game} /> : <OrdersApp game={game} />}
-          </Fit>
+          </Scroll>
         </div>
       </div>
     </div>

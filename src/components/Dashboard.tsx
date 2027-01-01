@@ -4,10 +4,10 @@ import type { Game } from "../game/engine";
 import { NODES, lightState } from "../game/map";
 import MapView from "./MapView";
 
-const MANEUVER = { left: "Налево", right: "Направо", straight: "Прямо", uturn: "Разворот", arrive: "Прибытие" };
+export const MANEUVER = { left: "Налево", right: "Направо", straight: "Прямо", uturn: "Разворот", arrive: "Прибытие" };
 
 /** что сейчас ограничивает движение */
-function restrictions(game: Game) {
+export function restrictions(game: Game) {
   const out: string[] = [];
   const pl = game.player;
   const hx = Math.sin(pl.h);
@@ -91,7 +91,7 @@ function Speedo({ game }: { game: Game }) {
   );
 }
 
-export default function Dashboard({ game, touch }: { game: Game; touch: boolean }) {
+export default function Dashboard({ game }: { game: Game }) {
   const [overview, setOverview] = useState(false);
   const { save } = game;
   const t = game.target;
@@ -103,7 +103,7 @@ export default function Dashboard({ game, touch }: { game: Game; touch: boolean 
   return (
     <>
       {/* навигатор */}
-      <div className={`fz-panel absolute z-10 w-[252px] ${touch ? "left-1 top-[150px] origin-top-left scale-75" : "bottom-3 left-3 max-[900px]:bottom-14 max-[900px]:left-1 max-[900px]:origin-bottom-left max-[900px]:scale-[.68] [@media(max-height:560px)]:origin-bottom-left [@media(max-height:560px)]:scale-[.72]"}`}>
+      <div className="fz-panel absolute z-10 w-[252px] bottom-3 left-3 max-[900px]:bottom-14 max-[900px]:left-1 max-[900px]:origin-bottom-left max-[900px]:scale-[.68] [@media(max-height:560px)]:origin-bottom-left [@media(max-height:560px)]:scale-[.72]">
         <div className="relative h-[142px]">
           <MapView game={game} overview={overview} />
           {t && m && (
@@ -136,7 +136,7 @@ export default function Dashboard({ game, touch }: { game: Game; touch: boolean 
       </div>
 
       {/* тахометр и состояние */}
-      <div className={`pointer-events-none absolute z-10 flex w-[200px] flex-col items-center ${touch ? "right-1 top-[300px] origin-top-right scale-[.6]" : "bottom-3 right-3 max-[900px]:bottom-14 max-[900px]:right-1 max-[900px]:origin-bottom-right max-[900px]:scale-[.68] [@media(max-height:560px)]:origin-bottom-right [@media(max-height:560px)]:scale-[.68]"}`}>
+      <div className="pointer-events-none absolute z-10 flex w-[200px] flex-col items-center bottom-3 right-3 max-[900px]:bottom-14 max-[900px]:right-1 max-[900px]:origin-bottom-right max-[900px]:scale-[.68] [@media(max-height:560px)]:origin-bottom-right [@media(max-height:560px)]:scale-[.68]">
         {tags.length > 0 && (
           <div className="mb-1 flex flex-wrap justify-center gap-1">
             {tags.map((r) => <span key={r} className="whitespace-nowrap border border-white/20 bg-black/75 px-1.5 text-[10px] font-bold uppercase text-white">{r}</span>)}
@@ -148,8 +148,7 @@ export default function Dashboard({ game, touch }: { game: Game; touch: boolean 
           <Meter label="Кузов" value={save.health} blink={save.health < 25} />
           <Meter label="Нитро" value={(game.nitro / game.nitroCap) * 100} />
         </div>
-        {!touch && (
-          <button
+        <button
             title="Удерживайте: дрифт с дымом (F)"
             className="pointer-events-auto mt-1 w-full border border-white/25 bg-neutral-800 py-1 text-[12px] font-bold uppercase tracking-widest text-white"
             onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); if (game.control === "turns") game.setControl("full"); game.setKey("KeyF", true); }}
@@ -158,7 +157,6 @@ export default function Dashboard({ game, touch }: { game: Game; touch: boolean 
           >
             Дрифт · F
           </button>
-        )}
       </div>
     </>
   );

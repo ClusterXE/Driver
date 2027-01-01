@@ -61,3 +61,21 @@ export class DriftSmoke {
     }
   }
 }
+
+/** что делает кнопка дрифта прямо сейчас */
+export type DriftMode = "off" | "drift" | "unsettle";
+export const DRIFT_ENTRY = 6; // м/с — с места и на ползущей машине занос не начинается
+export const DRIFT_HOLD = 4;
+/** сколько секунд занос переживает отпущенный руль (чтобы можно было перекинуть в другую сторону) */
+export const DRIFT_GRACE = 0.45;
+
+/**
+ * Занос начинается только если машина едет вперёд, руль повёрнут и нажат дрифт.
+ * На прямой кнопка лишь раскачивает корму, стоя — не делает ничего.
+ */
+export function driftStep(prev: { mode: DriftMode; grace: number }, key: boolean, steer: number, vf: number, dt: number): { mode: DriftMode; grace: number } {
+  if (!key || vf <= DRIFT_HOLD) return { mode: "off", grace: 0 };
+  if (steer !== 0 && (prev.mode === "drift" || vf > DRIFT_ENTRY)) return { mode: "drift", grace: DRIFT_GRACE };
+  if (prev.mode === "drift" && prev.grace > dt) return { mode: "drift", grace: prev.grace - dt };
+  return { mode: vf > DRIFT_ENTRY ? "unsettle" : "off", grace: 0 };
+}
